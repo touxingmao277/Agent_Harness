@@ -1,0 +1,57 @@
+# ============ 环境变量（含 API Key，严禁提交） ============
+.env
+.env.*
+!.env.example
+!.env.sample
+
+# ============ Python ============
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+.venv/
+venv/
+env/
+ENV/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+build/
+dist/
+
+# ============ Node.js / Next.js ============
+node_modules/
+.next/
+out/
+*.tsbuildinfo
+next-env.d.ts
+
+# ============ 生成文件 / 下载目录 ============
+src/download/
+src/skills/active/*/
+src/skills/staging/*/
+!src/skills/active/.gitkeep
+!src/skills/staging/.gitkeep
+data/test_erp.sqlite3
+data/artifacts/
+data/real-agent-*.json
+data/real-agent-*.err
+data/supplier_inventory_value.png
+data/local-dev-state.json
+data/local-skill-topology-state.json
+data/local-skill-image-preparation.json
+data/logs/
+data/acceptance-local-topology-*.pid
+data/acceptance-local-topology-processes.json
+
+# ============ 日志 ============
+*.log
+
+# ============ IDE / 系统 ============
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

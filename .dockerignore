@@ -1,0 +1,9 @@
+*
+!src/
+!src/agent/
+!src/agent/skills/
+!src/agent/skills/egress_proxy.py
+!docker/
+!docker/skill-egress-proxy/
+!docker/skill-egress-proxy/Dockerfile
+!docker/skill-egress-proxy/entrypoint.py
