@@ -1,0 +1,551 @@
+import unittest
+import json
+import asyncio
+from unittest.mock import AsyncMock, patch
+from uuid import uuid4
+
+from langchain_core.messages import AIMessage, ToolMessage
+
+from src.api_view.services.stream_message_classifier import (
+    StreamMessageKind,
+    classify_stream_chunk,
+    is_final_state,
+)
+from src.agent.schema import Attachment
+from src.api_view.api.chat import safe_exception_traceback, stream_chat_response
+
+
+class TestStreamMessageClassifier(unittest.TestCase):
+    def test_error_traceback_masks_connection_credentials_and_sandbox_paths(self):
+        try:
+            raise RuntimeError(
+                "mongodb://admin:password@db.example:27017/app "
+                "api_key=top-secret /workspace/private/report.md"
+            )
+        except RuntimeError as error:
+            trace = safe_exception_traceback(error)
+
+        self.assertNotIn("admin:password", trace)
+        self.assertNotIn("top-secret", trace)
+        self.assertNotIn("/workspace/private/report.md", trace)
+        self.assertIn("[REDACTED]", trace)
+        self.assertIn("[sandbox file]", trace)
+
+    def test_review_and_subagent_text_are_never_final_candidates(self):
+        self.assertEqual(
+            classify_stream_chunk(("procurement-analyst",), "messages", (AIMessage(content="中间分析"), {})),
+            StreamMessageKind.SUBAGENT,
+        )
+        self.assertEqual(
+            classify_stream_chunk(("rubric",), "messages", (AIMessage(content="A grader reviewed"), {})),
+            StreamMessageKind.REVIEW,
+        )
+
+    def test_root_messages_only_produce_progress_or_tool_events(self):
+        self.assertEqual(
+            classify_stream_chunk((), "messages", (AIMessage(content="正在查询"), {})),
+            StreamMessageKind.MAIN_PROGRESS,
+        )
+        self.assertEqual(
+            classify_stream_chunk((), "messages", (ToolMessage(content="54 records", tool_call_id="call-1"), {})),
+            StreamMessageKind.TOOL,
+        )
+
+    def test_values_and_unknown_chunks_are_classified_conservatively(self):
+        self.assertEqual(
+            classify_stream_chunk((), "values", {"phase": "executing"}),
+            StreamMessageKind.PHASE,
+        )
+        self.assertEqual(
+            classify_stream_chunk((), "values", {"todos": []}),
+            StreamMessageKind.TODO,
+        )
+        self.assertEqual(
+            classify_stream_chunk(("unknown",), "messages", (object(), {})),
+            StreamMessageKind.UNKNOWN,
+        )
+
+    def test_final_answer_only_comes_from_explicit_terminal_state(self):
+        self.assertEqual(is_final_state({"final_answer": "## 分析结论"}), "## 分析结论")
+        self.assertIsNone(is_final_state({"messages": [AIMessage(content="not explicit")]}))
+        self.assertIsNone(is_final_state({"final_answer": "   "}))
+
+
+def _decode_sse(payload: str) -> dict:
+    lines = payload.strip().splitlines()
+    return {
+        "event": lines[0].split(":", 1)[1].strip(),
+        "data": json.loads(lines[1].split(":", 1)[1].strip()),
+    }
+
+
+class _FakeAgent:
+    async def astream(self, **_kwargs):
+        artifact = {
+            "sandbox_path": "/workspace/charts/supplier-value.png",
+            "title": "供应商库存价值对比",
+            "kind": "image",
+            "mime_type": "image/png",
+        }
+        yield (), "values", {"phase": "planning"}
+        yield ("procurement-analyst",), "messages", (AIMessage(content="子 Agent 中间分析"), {})
+        yield ("rubric",), "messages", (AIMessage(content="A grader reviewed this"), {})
+        yield (), "messages", (ToolMessage(
+            content="图表写入 /workspace/charts/supplier-value.png",
+            tool_call_id="call-chart",
+            name="generate_chart",
+            artifact=artifact,
+        ), {})
+        yield (), "values", {
+            "phase": "result",
+            "final_answer": "## 分析结论\n优先选择供应商 A。",
+            "review_result": {"verdict": "satisfied"},
+        }
+
+
+class _DirectReplyAgent:
+    async def astream(self, **_kwargs):
+        yield (), "values", {
+            "phase": "result",
+            "final_answer": "你好，user_a。请告诉我需要处理的采购事项。",
+        }
+
+
+class _SkillOperationAgent:
+    async def astream(self, **_kwargs):
+        running = {
+            "operation_id": "local-skill-1",
+            "type": "local_executable_skill",
+            "status": "running",
+            "summary": "正在受控执行本地 Skill。",
+            "skill_ref": "multi-search@1.0.0",
+            "provider": "local_skill",
+            "next_action": "none",
+        }
+        finished = {
+            **running,
+            "status": "succeeded",
+            "summary": "本地 Skill 已完成执行。",
+        }
+        yield (), "messages", (ToolMessage(
+            content="开始执行",
+            tool_call_id="call-local-skill-running",
+            name="run_local_skill",
+            artifact={"skill_operation": running},
+        ), {})
+        yield (), "messages", (ToolMessage(
+            content="执行完成",
+            tool_call_id="call-local-skill-finished",
+            name="run_local_skill",
+            artifact={
+                "skill_operation": finished,
+                "web_evidence": {
+                    "query": "example.com official documentation",
+                    "searched_at": "2026-11-13T00:00:00+00:00",
+                    "provider": "local_skill:multi-search",
+                    "intent": "general",
+                    "status": "success",
+                    "sources": [{
+                        "id": "source-1",
+                        "title": "Example Domain",
+                        "url": "https://example.com/",
+                        "snippet": "public source",
+                    }],
+                    "limitations": [],
+                },
+            },
+        ), {})
+        yield (), "values", {"phase": "result", "final_answer": "已完成。"}
+
+
+class _FakeLoader:
+    def __init__(self):
+        self.agent = _FakeAgent()
+        self.saved_messages = []
+        self.traces = []
+
+    def create_config(self, thread_id):
+        return {"configurable": {"thread_id": thread_id}}
+
+    async def get_display_messages(self, _thread_id):
+        return []
+
+    async def save_display_messages(self, _thread_id, messages):
+        self.saved_messages = messages
+
+    async def save_harness_trace(self, _thread_id, trace):
+        self.traces = trace
+
+    async def save_conversation(self, *_args, **_kwargs):
+        return None
+
+
+class _FakeArtifactService:
+    async def publish_sandbox_file(self, **kwargs):
+        artifact_id = str(uuid4())
+        return Attachment(
+            id=artifact_id,
+            kind="image",
+            title=kwargs["title"],
+            url=f"/api/artifacts/{artifact_id}",
+            download_url=f"/api/artifacts/{artifact_id}?download=1",
+            mime_type="image/png",
+            size=12,
+        )
+
+
+class TestStructuredChatStream(unittest.IsolatedAsyncioTestCase):
+    async def test_model_failure_after_skill_event_preserves_operation_in_history(self):
+        class FailingAfterSkill:
+            async def astream(self, **_kwargs):
+                operation = {
+                    'operation_id': 'skill-operation-failed',
+                    'type': 'local_executable_skill',
+                    'status': 'failed',
+                    'summary': 'Skill 未启用。',
+                    'error_id': 'skill-error-id',
+                    'next_action': 'activate_skill',
+                }
+                yield (), 'messages', (ToolMessage(content='失败', tool_call_id='call-1',
+                    name='load_local_skill', artifact={'skill_operation': operation}), {})
+                raise RuntimeError('model unavailable')
+
+        loader = _FakeLoader()
+        loader.agent = FailingAfterSkill()
+        with patch('src.api_view.api.chat.agent_loader', loader):
+            events = [_decode_sse(event) async for event in stream_chat_response('加载 Skill', 'failure-after-skill')]
+
+        streamed = next(event['data']['operation'] for event in events if event['event'] == 'skill_operation')
+        self.assertEqual(loader.saved_messages[-1]['skill_operations'], [streamed])
+        self.assertEqual(loader.saved_messages[-1]['error_code'], 'agent_model_error')
+        self.assertNotEqual(loader.saved_messages[-1]['error_id'], streamed['error_id'])
+
+    async def test_skill_operation_updates_persist_only_the_latest_status(self):
+        loader = _FakeLoader()
+        loader.agent = _SkillOperationAgent()
+
+        with patch("src.api_view.api.chat.agent_loader", loader):
+            events = [
+                _decode_sse(event)
+                async for event in stream_chat_response("运行本地 Skill", "local-operation-1")
+            ]
+
+        operation_events = [event["data"]["operation"] for event in events if event["event"] == "skill_operation"]
+        final = next(event["data"] for event in events if event["event"] == "final_message")
+        names = [event["event"] for event in events]
+        self.assertEqual([operation["status"] for operation in operation_events], ["running", "succeeded"])
+        self.assertLess(names.index("skill_operation"), names.index("web_evidence"))
+        self.assertLess(names.index("web_evidence"), names.index("final_message"))
+        self.assertEqual(final["skill_operations"], [operation_events[-1]])
+        self.assertEqual(loader.saved_messages[-1]["skill_operations"], [operation_events[-1]])
+        self.assertEqual(final["web_evidence"][0]["intent"], "general")
+        self.assertEqual(loader.saved_messages[-1]["web_evidence"], final["web_evidence"])
+
+    async def test_direct_reply_has_no_review_or_tool_events(self):
+        loader = _FakeLoader()
+        loader.agent = _DirectReplyAgent()
+
+        with patch("src.api_view.api.chat.agent_loader", loader):
+            events = [
+                _decode_sse(event)
+                async for event in stream_chat_response("你好我叫user_a", "direct-1")
+            ]
+
+        names = [event["event"] for event in events]
+        self.assertEqual(names.count("final_message"), 1)
+        thinking_statuses = [
+            event["data"]["status"]
+            for event in events
+            if event["event"] == "thinking"
+        ]
+        self.assertEqual(thinking_statuses, ["start", "end"])
+        thinking_end_index = next(
+            index
+            for index, event in enumerate(events)
+            if event["event"] == "thinking" and event["data"]["status"] == "end"
+        )
+        self.assertLess(thinking_end_index, names.index("final_message"))
+        self.assertLess(thinking_end_index, names.index("done"))
+        self.assertNotIn("review_result", names)
+        self.assertNotIn("tool_start", names)
+        self.assertNotIn("tool_result", names)
+        self.assertEqual(loader.saved_messages[-1]["tool_calls"], [])
+        self.assertIsNone(loader.saved_messages[-1]["review"])
+
+    async def test_stalled_thread_does_not_block_a_new_thread(self):
+        release_first_stream = asyncio.Event()
+
+        class ThreadAwareAgent:
+            async def astream(self, *, config, **_kwargs):
+                thread_id = config["configurable"]["thread_id"]
+                if thread_id == "thread-1":
+                    await release_first_stream.wait()
+                    return
+                yield (), "values", {"final_answer": "新会话可以正常开始。"}
+
+        loader = _FakeLoader()
+        loader.agent = ThreadAwareAgent()
+        import src.api_view.api.chat as chat_module
+
+        first_stream = None
+        first_wait = None
+        second_events = []
+        try:
+            with patch("src.api_view.api.chat.agent_loader", loader):
+                first_stream = stream_chat_response("长任务", "thread-1")
+                await anext(first_stream)
+                first_wait = asyncio.create_task(anext(first_stream))
+                await asyncio.sleep(0)
+                second_events = [
+                    _decode_sse(event)
+                    async for event in stream_chat_response("新会话", "thread-2")
+                ]
+                release_first_stream.set()
+                self.assertEqual(_decode_sse(await first_wait)["event"], "thinking")
+                self.assertEqual(_decode_sse(await anext(first_stream))["event"], "done")
+                with self.assertRaises(StopAsyncIteration):
+                    await anext(first_stream)
+                await first_stream.aclose()
+        finally:
+            release_first_stream.set()
+            if first_wait is not None and not first_wait.done():
+                try:
+                    await first_wait
+                except StopAsyncIteration:
+                    pass
+            if first_stream is not None:
+                await first_stream.aclose()
+            chat_module._active_streams.clear()
+
+        self.assertNotIn("error", [event["event"] for event in second_events])
+        self.assertEqual(
+            next(event for event in second_events if event["event"] == "final_message")["data"]["content"],
+            "新会话可以正常开始。",
+        )
+
+    async def test_second_stream_for_the_same_thread_is_rejected(self):
+        release_first_stream = asyncio.Event()
+
+        class StalledAgent:
+            async def astream(self, **_kwargs):
+                await release_first_stream.wait()
+                return
+                yield
+
+        loader = _FakeLoader()
+        loader.agent = StalledAgent()
+        import src.api_view.api.chat as chat_module
+
+        first_stream = None
+        first_wait = None
+        try:
+            with patch("src.api_view.api.chat.agent_loader", loader):
+                first_stream = stream_chat_response("长任务", "thread-1")
+                await anext(first_stream)
+                first_wait = asyncio.create_task(anext(first_stream))
+                await asyncio.sleep(0)
+
+                second_events = [
+                    _decode_sse(event)
+                    async for event in stream_chat_response("重复请求", "thread-1")
+                ]
+
+                self.assertEqual([event["event"] for event in second_events], ["error", "done"])
+                self.assertIn("进行中的对话", second_events[0]["data"]["message"])
+
+                release_first_stream.set()
+                self.assertEqual(_decode_sse(await first_wait)["event"], "thinking")
+                self.assertEqual(_decode_sse(await anext(first_stream))["event"], "done")
+                with self.assertRaises(StopAsyncIteration):
+                    await anext(first_stream)
+                await first_stream.aclose()
+        finally:
+            release_first_stream.set()
+            if first_wait is not None and not first_wait.done():
+                try:
+                    await first_wait
+                except StopAsyncIteration:
+                    pass
+            if first_stream is not None:
+                await first_stream.aclose()
+            chat_module._active_streams.clear()
+
+    async def test_stream_publishes_attachment_then_one_final_message(self):
+        loader = _FakeLoader()
+
+        with (
+            patch("src.api_view.api.chat.agent_loader", loader),
+            patch("src.api_view.api.chat.get_sandbox", return_value=object()),
+            patch("src.api_view.api.chat.create_artifact_service", return_value=_FakeArtifactService()),
+        ):
+            events = [
+                _decode_sse(event)
+                async for event in stream_chat_response("分析供应商", "thread-1")
+            ]
+
+        names = [event["event"] for event in events]
+        final_event = next(event for event in events if event["event"] == "final_message")
+        self.assertLess(names.index("artifact"), names.index("final_message"))
+        self.assertLess(names.index("final_message"), names.index("done"))
+        self.assertNotIn("子 Agent", final_event["data"]["content"])
+        self.assertNotIn("grader", final_event["data"]["content"].lower())
+        self.assertNotIn("/workspace", loader.saved_messages[-1]["content"])
+        self.assertEqual(loader.saved_messages[-1]["attachments"], [final_event["data"]["attachments"][0]["id"]])
+        self.assertEqual(names.count("final_message"), 1)
+
+    async def test_tool_result_does_not_expose_sandbox_paths(self):
+        loader = _FakeLoader()
+        with (
+            patch("src.api_view.api.chat.agent_loader", loader),
+            patch("src.api_view.api.chat.get_sandbox", return_value=object()),
+            patch("src.api_view.api.chat.create_artifact_service", return_value=_FakeArtifactService()),
+        ):
+            events = [_decode_sse(event) async for event in stream_chat_response("分析供应商", "thread-1")]
+
+        tool_result = next(event for event in events if event["event"] == "tool_result")
+        self.assertNotIn("/workspace", tool_result["data"]["content"])
+
+    async def test_unnamed_tool_message_does_not_fail_the_stream(self):
+        class UnnamedToolAgent:
+            async def astream(self, **_kwargs):
+                yield (), "messages", (ToolMessage(
+                    content="Skill list loaded.",
+                    tool_call_id="unnamed-tool-call",
+                ), {})
+                yield (), "values", {
+                    "phase": "result",
+                    "final_answer": "已列出本地 Skill。",
+                }
+
+        loader = _FakeLoader()
+        loader.agent = UnnamedToolAgent()
+        with patch("src.api_view.api.chat.agent_loader", loader):
+            events = [
+                _decode_sse(event)
+                async for event in stream_chat_response("列出本地 Skill", "unnamed-tool-thread")
+            ]
+
+        names = [event["event"] for event in events]
+        tool_result = next(event for event in events if event["event"] == "tool_result")
+        self.assertEqual(tool_result["data"]["name"], "unknown")
+        self.assertNotIn("error", names)
+        self.assertIn("final_message", names)
+        self.assertEqual(names[-1], "done")
+
+    async def test_interrupt_never_persists_a_partial_assistant_message(self):
+        class InterruptedAgent:
+            async def astream(self, **_kwargs):
+                yield (), "messages", (AIMessage(content="不应保存的过程文本"), {})
+                yield (), "values", {"interrupts": [{"tool_name": "order_create"}]}
+
+        loader = _FakeLoader()
+        loader.agent = InterruptedAgent()
+        with patch("src.api_view.api.chat.agent_loader", loader), patch(
+            "src.api_view.api.chat.classify_stream_chunk",
+            return_value=StreamMessageKind.MAIN_FINAL_CANDIDATE,
+        ):
+            events = [_decode_sse(event) async for event in stream_chat_response("创建订单", "thread-1")]
+
+        self.assertTrue(next(event for event in events if event["event"] == "done")["data"]["interrupted"])
+        self.assertEqual([message["role"] for message in loader.saved_messages], ["user"])
+        names = [event["event"] for event in events]
+        thinking_end_index = next(
+            index
+            for index, event in enumerate(events)
+            if event["event"] == "thinking" and event["data"]["status"] == "end"
+        )
+        self.assertLess(thinking_end_index, names.index("done"))
+
+    async def test_stream_error_ends_thinking_before_error_and_done(self):
+        class FailingAgent:
+            async def astream(self, **_kwargs):
+                if False:
+                    yield None
+                raise RuntimeError("model unavailable")
+
+        loader = _FakeLoader()
+        loader.agent = FailingAgent()
+        with patch("src.api_view.api.chat.agent_loader", loader):
+            events = [_decode_sse(event) async for event in stream_chat_response("查询供应商", "thread-1")]
+
+        names = [event["event"] for event in events]
+        thinking_end_index = next(
+            index
+            for index, event in enumerate(events)
+            if event["event"] == "thinking" and event["data"]["status"] == "end"
+        )
+        self.assertLess(thinking_end_index, names.index("error"))
+        self.assertLess(names.index("error"), names.index("done"))
+
+    async def test_stream_error_is_safe_identifiable_and_persists_a_failed_turn(self):
+        class StoreFailure(Exception):
+            pass
+
+        class FailingAgent:
+            async def astream(self, **_kwargs):
+                if False:
+                    yield None
+                raise StoreFailure("mongodb://secret-host:27017 /workspace/private")
+
+        loader = _FakeLoader()
+        loader.agent = FailingAgent()
+        with patch("src.api_view.api.chat.agent_loader", loader):
+            events = [_decode_sse(event) async for event in stream_chat_response("查询供应商", "thread-1")]
+
+        error_events = [event["data"] for event in events if event["event"] == "error"]
+        self.assertEqual(len(error_events), 1)
+        error = error_events[0]
+        self.assertEqual(error["message"], "服务内部错误，请稍后重试。")
+        self.assertRegex(error["error_id"], r"^[0-9a-f]{32}$")
+        self.assertEqual(error["error_code"], "agent_store_error")
+        self.assertNotIn("secret-host", json.dumps(error, ensure_ascii=False))
+        self.assertNotIn("/workspace", json.dumps(error, ensure_ascii=False))
+        self.assertEqual([message["role"] for message in loader.saved_messages], ["user", "assistant"])
+        failed_message = loader.saved_messages[-1]
+        self.assertEqual(failed_message["status"], "failed")
+        self.assertEqual(failed_message["error_id"], error["error_id"])
+        self.assertEqual(failed_message["error_code"], "agent_store_error")
+        self.assertEqual(failed_message["content"], "服务内部错误，请稍后重试。")
+
+        from unittest.mock import Mock
+        audit_writer = Mock()
+        with patch("src.api_view.api.chat.agent_loader", loader), patch("src.api_view.services.audit_service.get_active_writer", return_value=audit_writer):
+            events = [_decode_sse(event) async for event in stream_chat_response("查询供应商", "thread-1")]
+        audit_event = audit_writer.submit.call_args.args[0]
+        response_error = next(event["data"] for event in events if event["event"] == "error")
+        self.assertEqual(audit_event.event_type, "chat_error")
+        self.assertEqual(audit_event.error_id, response_error["error_id"])
+        self.assertEqual(audit_event.thread_id, "thread-1")
+        self.assertIsNone(response_error.get("operation_id"))
+
+    async def test_failure_persistence_does_not_mask_the_original_agent_error(self):
+        class FailingAgent:
+            async def astream(self, **_kwargs):
+                if False:
+                    yield None
+                raise RuntimeError("model unavailable")
+
+        loader = _FakeLoader()
+        loader.agent = FailingAgent()
+        loader.save_display_messages = AsyncMock(side_effect=RuntimeError("display database unavailable"))
+        with patch("src.api_view.api.chat.agent_loader", loader):
+            events = [_decode_sse(event) async for event in stream_chat_response("查询供应商", "thread-1")]
+
+        error_events = [event["data"] for event in events if event["event"] == "error"]
+        self.assertEqual(len(error_events), 1)
+        self.assertEqual(error_events[0]["error_code"], "agent_model_error")
+        self.assertEqual([event["event"] for event in events].count("done"), 1)
+
+    async def test_initialization_failure_releases_the_single_stream_guard(self):
+        loader = _FakeLoader()
+        loader.get_display_messages = AsyncMock(side_effect=RuntimeError("database unavailable"))
+        import src.api_view.api.chat as chat_module
+
+        try:
+            with patch("src.api_view.api.chat.agent_loader", loader):
+                with self.assertRaisesRegex(RuntimeError, "database unavailable"):
+                    _ = [event async for event in stream_chat_response("分析", "thread-1")]
+            self.assertFalse(chat_module._active_streams)
+        finally:
+            chat_module._active_streams.clear()
+
