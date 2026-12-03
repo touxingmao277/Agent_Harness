@@ -121,6 +121,13 @@ def detect_task_type(messages: list[Any], config: dict[str, Any]) -> str:
         return "default"
 
     best_type, best_score = "default", 0
+    # Read-only order requests have different requirements from order writes.
+    lookup_spec = task_types.get("order_lookup")
+    if isinstance(lookup_spec, dict) and "订单" in user_text:
+        has_read_intent = any(kw in user_text for kw in lookup_spec.get("keywords", []))
+        has_write_intent = any(kw in user_text for kw in lookup_spec.get("write_keywords", []))
+        if has_read_intent and not has_write_intent:
+            return "order_lookup"
     # Status-transition requests are a narrow order operation. They must win over
     # the generic order rubric even when the latter has more broad keyword hits.
     status_spec = task_types.get("order_status")

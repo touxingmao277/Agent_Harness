@@ -74,7 +74,7 @@ def register_order_tools(mcp: FastMCP):
         Args:
             current: 当前页码，默认1
             size: 每页大小，默认10
-            order_number: 订单编号（可选，模糊匹配）
+            order_number: 完整订单编号或关键字（可选，模糊匹配）；查找指定订单时须对结果的 orderNumber 精确匹配，必要时翻页
             status: 订单状态（可选）：0=待审核,1=已审核,2=已发货,3=已收货,4=已完成
             start_date: 开始日期（可选），格式 yyyy-MM-dd
             end_date: 结束日期（可选），格式 yyyy-MM-dd
@@ -98,7 +98,7 @@ def register_order_tools(mcp: FastMCP):
         """获取单个采购订单的详细信息（含订单明细）。
 
         Args:
-            id: 订单ID
+            id: 数据库订单ID，必须使用 order_page 等工具返回的 id；不是订单号 orderNumber，也不能从订单号截取数字
 
         Returns:
             订单详细信息JSON，包含 orderNumber, totalAmount, status, orderTime, orderDetail[]

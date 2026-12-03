@@ -43,6 +43,29 @@ class TestReviewGate(unittest.TestCase):
         self.assertIn("不得声称操作成功", updates["rubric"])
         self.assertIn("不得改成入库", updates["rubric"])
 
+    def test_order_number_lookup_uses_read_only_review(self):
+        for message in ("查询订单 PO202601001 详情", "查看订单状态"):
+            with self.subTest(message=message):
+                updates = self._updates_for(message)
+                self.assertEqual(updates["review_task_type"], "order_lookup")
+                self.assertIn("order_page", updates["rubric"])
+                self.assertIn("精确匹配", updates["rubric"])
+                self.assertIn("不得调用 request_order_info", updates["rubric"])
+
+    def test_order_writes_are_not_misclassified_as_lookups(self):
+        for message, task_type in (("查询订单后修改订单", "order"),
+                                   ("查询订单并将状态改为已发货", "order_status")):
+            with self.subTest(message=message):
+                self.assertEqual(self._updates_for(message)["review_task_type"], task_type)
+
+    def test_status_review_does_not_treat_rejection_or_readback_as_failure(self):
+        rubric = self._updates_for("把订单 1 直接改为已发货")["rubric"]
+        self.assertIn("拒绝是有效结果", rubric)
+        self.assertIn("只读", rubric)
+        self.assertIn("已发货→已收货", rubric)
+        self.assertIn("不得将已完成列为已发货的下一状态", rubric)
+        self.assertIn("不得自动推进", rubric)
+
     def test_every_whitelisted_business_type_starts_its_own_review(self):
         cases = {
             "查询所有供应商": "supplier_lookup",
