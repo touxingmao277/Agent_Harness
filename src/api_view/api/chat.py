@@ -422,6 +422,7 @@ async def stream_chat_response(
                                         "interrupt_type": "order_info_supplement",
                                         "missing_fields": interrupt_value.get("missing_fields", []),
                                         "message": interrupt_value.get("message", ""),
+                                        "validation_error": interrupt_value.get("validation_error", ""),
                                         "extracted_data": interrupt_value.get("current_data", {}),
                                     })
                                 elif "action_requests" in interrupt_value:

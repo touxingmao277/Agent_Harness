@@ -11,10 +11,106 @@ from langchain_core.messages import ToolMessage
 from src.agent.tools import chart_generator, document_generator, download_sandbox_file
 from src.agent.tools import web_fetch as web_fetch_module
 from src.agent.tools import web_search as web_search_module
-from src.agent.tools.hitl_tools import request_order_info
+from src.agent.tools.hitl_tools import check_order_number, parse_supplement_text, request_order_info, validate_order_data
 
 
 class TestCustomToolParameterContract(unittest.TestCase):
+    def test_order_number_check_uses_exact_match_across_pages(self):
+        first = unittest.mock.Mock()
+        first.json.return_value = {"code": 200, "data": {"records": [{"orderNumber": "PO-1-EXTRA"}], "pages": 2}}
+        second = unittest.mock.Mock()
+        second.json.return_value = {"code": 200, "data": {"records": [{"orderNumber": "PO-1"}], "pages": 2}}
+        with patch("src.agent.tools.hitl_tools.httpx.get", side_effect=[first, second]):
+            self.assertTrue(check_order_number("PO-1"))
+
+    def test_order_number_lookup_failure_keeps_form_open(self):
+        import httpx
+        with patch("src.agent.tools.hitl_tools.check_order_number", side_effect=httpx.ConnectError("offline")), patch(
+            "src.agent.tools.hitl_tools.interrupt", side_effect=[
+                {"supplement": "订单号 PO-TRY，数量 2，单价 12"},
+                RuntimeError("inspect second prompt"),
+            ],
+        ) as prompt:
+            with self.assertRaisesRegex(RuntimeError, "inspect second prompt"):
+                request_order_info.invoke({"extracted_data": '{"partId":1}', "missing_fields": "[]"})
+        self.assertIn("无法验证订单号", prompt.call_args_list[1].args[0]["validation_error"])
+    def test_duplicate_order_number_is_reported_and_other_fields_are_retained(self):
+        responses = [
+            {"supplement": "订单号 PO-EXISTING，数量 2，单价 12.5"},
+            {"supplement": "订单号 PO-UNIQUE"},
+        ]
+        with patch("src.agent.tools.hitl_tools.check_order_number", side_effect=[True, False]), patch(
+            "src.agent.tools.hitl_tools.interrupt", side_effect=responses
+        ) as prompt:
+            result = request_order_info.invoke({
+                "extracted_data": '{"partId":1}', "missing_fields": '["orderNumber","quantity","unitPrice"]',
+            })
+
+        second = prompt.call_args_list[1].args[0]
+        self.assertIn("订单号已存在", second["validation_error"])
+        self.assertEqual(second["missing_fields"], ["orderNumber"])
+        self.assertEqual(json.loads(result)["orderDetail"][0]["quantity"], 2)
+        self.assertEqual(json.loads(result)["orderNumber"], "PO-UNIQUE")
+    def test_order_supplement_merges_flat_fields_into_existing_detail(self):
+        data = parse_supplement_text(
+            '{"orderNumber":"PO-P006-001","partId":1}',
+            {"orderDetail": [{"quantity": 2, "unitPrice": 25.5}]},
+        )
+
+        self.assertEqual(data["orderNumber"], "PO-P006-001")
+        self.assertEqual(data["orderDetail"][0]["partId"], 1)
+        self.assertEqual(validate_order_data(data), [])
+
+    def test_order_supplement_extracts_order_number_from_natural_language(self):
+        data = parse_supplement_text(
+            "订单号 PO-P006-003，零件ID 1，数量 2，单价 25.50",
+            {"orderDetail": [{}]},
+        )
+
+        self.assertEqual(data["orderNumber"], "PO-P006-003")
+        self.assertEqual(data["orderDetail"][0], {"partId": 1, "quantity": 2, "unitPrice": 25.5})
+        self.assertEqual(validate_order_data(data), [])
+
+    def test_order_validation_rejects_non_positive_quantity_and_price(self):
+        missing = validate_order_data({
+            "orderNumber": "PO-P006-002",
+            "orderDetail": [{"partId": 1, "quantity": 0, "unitPrice": -1}],
+        })
+
+        self.assertIn("orderDetail[0].quantity", missing)
+        self.assertIn("orderDetail[0].unitPrice", missing)
+
+    def test_request_order_info_recomputes_missing_fields_and_accepts_valid_supplement(self):
+        with patch(
+            "src.agent.tools.hitl_tools.interrupt",
+            return_value={"supplement": '{"orderNumber":"PO-P006-004","partId":1}'},
+        ) as interrupt_mock:
+            result = request_order_info.invoke({
+                "extracted_data": json.dumps({"orderDetail": [{"quantity": 2, "unitPrice": 25.5}]}),
+                "missing_fields": "[]",
+            })
+
+        completed = json.loads(result)
+        self.assertEqual(completed["orderNumber"], "PO-P006-004")
+        self.assertEqual(completed["orderDetail"][0], {
+            "quantity": 2, "unitPrice": 25.5, "partId": 1,
+        })
+        interrupt_mock.assert_called_once()
+
+    def test_request_order_info_keeps_invalid_values_in_supplement_loop(self):
+        invalid_supplement = {"supplement": '{"orderNumber":"PO-P006-005","partId":1,"quantity":0,"unitPrice":-3}'}
+        with patch(
+            "src.agent.tools.hitl_tools.interrupt",
+            side_effect=[invalid_supplement] * 5,
+        ) as interrupt_mock:
+            result = request_order_info.invoke({
+                "extracted_data": json.dumps({"orderDetail": [{}]}),
+                "missing_fields": "[]",
+            })
+
+        incomplete = json.loads(result)
+        self.assertIn("error", incomplete)
+        interrupt_mock.assert_called()
     def test_chart_success_returns_a_structured_sandbox_artifact(self):
         class FakeSandbox:
             def execute(self, *_args, **_kwargs):

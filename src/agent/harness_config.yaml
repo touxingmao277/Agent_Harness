@@ -76,6 +76,7 @@ rubrics:
     6. 只陈述工具返回或后端明确提供的字段；未返回的金额、日期、状态、库存、统计值或“实时”描述不得补造，缺失时必须省略
 
   order: |
+    当订单字段缺失且已通过 request_order_info 暂停等待用户补充时，这是有效的阶段结果；不要要求此时完成校验、摘要、审批或写入，不得要求猜测或采用零件价格作为订单单价。
     1. 提取了完整的订单字段（orderNumber、orderDetail、数量、单价）；order_create.order_data 按工具契约作为 JSON 字符串传递，评审时应解析其内容
     2. 缺失字段时通过 request_order_info 向用户询问，未擅自假设；该工具调用失败时不得继续写入
     3. 数据校验通过：quantity >= 1，unitPrice > 0，partId 有效

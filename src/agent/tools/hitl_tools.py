@@ -3,12 +3,38 @@ HITL 人工介入工具
 request_order_info - 当订单必填字段缺失时，向用户请求补充信息
 """
 import json
+import math
 import re
+import httpx
 from typing import Optional
 from langchain_core.tools import tool
 from langgraph.types import interrupt
 
 from ..log_utils import agent_logger
+from ...mcp_server.server_config import ERP_BASE_URL
+
+
+def check_order_number(order_number: str) -> bool:
+    """Check all matching pages, since the ERP order-number filter is fuzzy."""
+    current = 1
+    while True:
+        response = httpx.get(f"{ERP_BASE_URL.rstrip('/')}/api/orders/page", params={
+            "orderNumber": order_number, "current": current, "size": 100,
+        }, timeout=10)
+        response.raise_for_status()
+        payload = response.json()
+        if not isinstance(payload, dict) or payload.get("code") != 200 or not isinstance(payload.get("data"), dict):
+            raise ValueError("invalid order lookup response")
+        page = payload["data"]
+        records = page.get("records")
+        pages = page.get("pages")
+        if not isinstance(records, list) or not isinstance(pages, int):
+            raise ValueError("invalid order lookup page")
+        if any(isinstance(row, dict) and row.get("orderNumber") == order_number for row in records):
+            return True
+        if current >= pages:
+            return False
+        current += 1
 
 # 订单必填字段
 # 定义订单必填字段列表
@@ -25,22 +51,75 @@ ORDER_REQUIRED_FIELDS = ["orderNumber", "orderDetail"]
 ORDER_DETAIL_REQUIRED_FIELDS = ["partId", "quantity", "unitPrice"]
 
 
+def normalize_order_data(data: dict) -> dict:
+    """Move flat line-item fields into the first order detail."""
+    result = dict(data)
+    flat_fields = {field: result.pop(field) for field in ORDER_DETAIL_REQUIRED_FIELDS if field in result}
+    details = result.get("orderDetail")
+    if not isinstance(details, list):
+        details = [{}] if flat_fields else details
+    elif not details and flat_fields:
+        details = [{}]
+    else:
+        details = [dict(item) if isinstance(item, dict) else item for item in details]
+    if flat_fields and isinstance(details, list):
+        if not details:
+            details.append({})
+        if not isinstance(details[0], dict):
+            details[0] = {}
+        for field, value in flat_fields.items():
+            if value is not None:
+                details[0].setdefault(field, value)
+        result["orderDetail"] = details
+    return result
+
+
 def validate_order_data(data: dict) -> list:
-    """校验订单数据，返回缺失字段列表"""
+    """Return required fields that are missing or invalid."""
+    data = normalize_order_data(data)
     missing = []
-    for field in ORDER_REQUIRED_FIELDS:
-        if field not in data or data[field] is None:
-            missing.append(field)
-
-    if "orderDetail" in data and data["orderDetail"]:
-        for i, detail in enumerate(data["orderDetail"]):
-            for field in ORDER_DETAIL_REQUIRED_FIELDS:
-                if field not in detail or detail[field] is None:
-                    missing.append(f"orderDetail[{i}].{field}")
-    elif "orderDetail" not in missing:
+    order_number = data.get("orderNumber")
+    if not isinstance(order_number, str) or not order_number.strip():
+        missing.append("orderNumber")
+    details = data.get("orderDetail")
+    if not isinstance(details, list) or not details:
         missing.append("orderDetail (至少需要一条明细)")
+    else:
+        for i, detail in enumerate(details):
+            if not isinstance(detail, dict):
+                missing.extend(f"orderDetail[{i}].{field}" for field in ORDER_DETAIL_REQUIRED_FIELDS)
+                continue
+            for field in ORDER_DETAIL_REQUIRED_FIELDS:
+                value = detail.get(field)
+                if field in {"partId", "quantity"}:
+                    valid = isinstance(value, int) and not isinstance(value, bool) and value > 0
+                elif field == "unitPrice":
+                    valid = isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value) and value > 0
+                else:
+                    valid = value is not None
+                if not valid:
+                    missing.append(f"orderDetail[{i}].{field}")
+    return list(dict.fromkeys(missing))
 
-    return missing
+
+def merge_order_data(current_data: dict, supplement_data: dict) -> dict:
+    """Merge supplement fields while preserving existing order detail fields."""
+    current = normalize_order_data(current_data)
+    supplement = normalize_order_data(supplement_data)
+    result = {**current, **{key: value for key, value in supplement.items() if key != "orderDetail"}}
+    current_details = current.get("orderDetail")
+    incoming_details = supplement.get("orderDetail")
+    if isinstance(current_details, list) or isinstance(incoming_details, list):
+        merged = list(current_details) if isinstance(current_details, list) else []
+        for index, item in enumerate(incoming_details or []):
+            if index < len(merged) and isinstance(merged[index], dict) and isinstance(item, dict):
+                merged[index] = {**merged[index], **item}
+            elif index < len(merged):
+                merged[index] = item
+            else:
+                merged.append(item)
+        result["orderDetail"] = merged
+    return normalize_order_data(result)
 
 def parse_supplement_text(text: str, current_data: dict) -> dict:
     """解析用户补充的自由文本，提取结构化数据
@@ -54,7 +133,9 @@ def parse_supplement_text(text: str, current_data: dict) -> dict:
     # ============ 第1步：复制当前数据（避免修改原始数据） ============
     # 将 current_data 复制一份，作为返回结果的基础
     # 这样既保留了已有数据，又不会影响外部传入的字典 current_data是原有的数据
-    result = dict(current_data)
+    result = normalize_order_data(current_data)
+    if not isinstance(result.get("orderDetail"), list) or not result["orderDetail"]:
+        result["orderDetail"] = [{}]
     
     # ============ 第2步：尝试 JSON 格式解析 ============
     # 先尝试把输入文本当作 JSON 字符串解析
@@ -70,9 +151,7 @@ def parse_supplement_text(text: str, current_data: dict) -> dict:
             # 将解析出的数据更新到结果中
             # 如果字段已存在则覆盖，不存在则新增
             # 例如: result 有 "orderNumber"，parsed 有 "quantity" → 两者合并
-            result.update(parsed)
-            # JSON 解析成功，直接返回合并后的结果
-            return result
+            return merge_order_data(current_data, parsed)
             
     # 捕获 JSON 解析错误（非 JSON 格式或格式错误）
     except (json.JSONDecodeError, TypeError):
@@ -82,6 +161,14 @@ def parse_supplement_text(text: str, current_data: dict) -> dict:
     # ============ 第3步：自由文本正则解析 ============
     # 如果 JSON 解析失败，尝试从自然语言中提取关键信息
     
+    order_number_match = re.search(
+        r'(?:orderNumber|订单(?:号|编号|号码)|单号)\s*[=：:]?\s*(?:为|是)?\s*([A-Za-z0-9][A-Za-z0-9_-]*)',
+        text,
+        re.IGNORECASE,
+    )
+    if order_number_match:
+        result["orderNumber"] = order_number_match.group(1)
+
     # ----- 3.1 提取 partId（物料/零件 ID） -----
     # 正则表达式: r'(?:partId|物料\s*ID|零件\s*ID)[=:\s]*(\d+)'
     # 解释:
@@ -96,7 +183,7 @@ def parse_supplement_text(text: str, current_data: dict) -> dict:
     #   "partId=123"      → 匹配 "123"
     #   "物料ID: 456"     → 匹配 "456"
     #   "零件 ID 789"     → 匹配 "789"
-    part_id_match = re.search(r'(?:partId|物料\s*ID|零件\s*ID)[=:\s]*(\d+)', text, re.IGNORECASE)
+    part_id_match = re.search(r'(?:partId|物料\s*ID|零件\s*ID)\s*[=：:]?\s*(?:为|是)?\s*(-?\d+)(?![\d.])', text, re.IGNORECASE)
     
     if part_id_match:
         # 如果匹配到 partId，将其添加到订单明细中
@@ -121,7 +208,7 @@ def parse_supplement_text(text: str, current_data: dict) -> dict:
     # 匹配示例:
     #   "quantity=100"    → 匹配 "100"
     #   "数量: 200"       → 匹配 "200"
-    qty_match = re.search(r'(?:quantity|数量)[=:\s]*(\d+)', text, re.IGNORECASE)
+    qty_match = re.search(r'(?:quantity|数量)\s*[=：:]?\s*(?:为|是)?\s*(-?\d+)(?![\d.])', text, re.IGNORECASE)
     
     if qty_match:
         # 将提取的数量添加到订单明细的第一项
@@ -144,7 +231,7 @@ def parse_supplement_text(text: str, current_data: dict) -> dict:
     #   "unitPrice=25.5"  → 匹配 "25.5"
     #   "单价: 100"       → 匹配 "100"
     #   "单价 99.99"      → 匹配 "99.99"
-    price_match = re.search(r'(?:unitPrice|单价)[=:\s]*([\d.]+)', text, re.IGNORECASE)
+    price_match = re.search(r'(?:unitPrice|单价)\s*[=：:]?\s*(?:为|是)?\s*(-?(?:\d+(?:\.\d*)?|\.\d+))(?![\d.])', text, re.IGNORECASE)
     
     if price_match:
         # 将提取的单价添加到订单明细的第一项，转为浮点数
@@ -152,7 +239,7 @@ def parse_supplement_text(text: str, current_data: dict) -> dict:
     
     # ============ 第4步：返回处理后的结果 ============
     # 将合并了提取数据的字典返回给调用者
-    return result
+    return normalize_order_data(result)
 
 @tool
 def request_order_info(extracted_data: str, missing_fields: str) -> str:
@@ -173,6 +260,7 @@ def request_order_info(extracted_data: str, missing_fields: str) -> str:
         return "Error: extracted_data must be valid JSON containing an object"
     if not isinstance(data, dict):
         return "Error: extracted_data must contain a JSON object"
+    data = normalize_order_data(data)
 
     try:
         missing = json.loads(missing_fields) if isinstance(missing_fields, str) else missing_fields
@@ -183,10 +271,13 @@ def request_order_info(extracted_data: str, missing_fields: str) -> str:
     ):
         return "Error: missing_fields must contain only non-empty strings"
 
+    missing = validate_order_data(data)
+
     agent_logger.info(f"Requesting order info supplement. Missing: {missing}")
 
     # 循环：校验 → 中断等待补充 → 解析 → 校验 ... 直到完整
     max_rounds = 5
+    validation_error = ""
     for round_num in range(max_rounds):
         if not missing:
             return json.dumps(data, ensure_ascii=False, indent=2)
@@ -196,7 +287,8 @@ def request_order_info(extracted_data: str, missing_fields: str) -> str:
             "type": "order_info_request",
             "missing_fields": missing,
             "current_data": data,
-            "message": f"请补充以下订单信息: {', '.join(missing)}",
+            "message": f"请补充或修正以下订单信息: {', '.join(missing)}。数量须为正整数，单价须大于 0。",
+            "validation_error": validation_error,
         })
 
         # 解析用户补充内容
@@ -211,6 +303,26 @@ def request_order_info(extracted_data: str, missing_fields: str) -> str:
 
         # 重新校验
         missing = validate_order_data(data)
+        errors = []
+        if any(field.endswith(".quantity") for field in missing):
+            errors.append("数量无效，请填写正整数。")
+        if any(field.endswith(".unitPrice") for field in missing):
+            errors.append("单价无效，请填写大于 0 的数字。")
+        if any(field.endswith(".partId") for field in missing):
+            errors.append("零件 ID 无效，请填写正整数。")
+        order_number = data.get("orderNumber")
+        if not missing and isinstance(order_number, str) and order_number.strip():
+            try:
+                if check_order_number(order_number):
+                    errors.append("订单号已存在，请重新填写订单号。")
+                    missing.append("orderNumber")
+                    data.pop("orderNumber", None)
+            except (httpx.HTTPError, ValueError):
+                errors.append("暂时无法验证订单号是否存在，请稍后重试。")
+                missing.append("orderNumber")
+        if missing and not errors:
+            errors.append("补充信息不完整或无法识别，请检查后重新填写。")
+        validation_error = " ".join(errors)
         agent_logger.info(f"Round {round_num + 1}: still missing {missing}")
 
     # 超过最大轮次

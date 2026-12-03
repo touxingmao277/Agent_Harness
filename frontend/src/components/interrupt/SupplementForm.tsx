@@ -42,6 +42,10 @@ export default function SupplementForm({ data, onSubmit, resumePending = false, 
           <p className="text-xs text-amber-700 mb-2">{data.message}</p>
         )}
 
+        {data.validation_error && (
+          <p role="alert" className="mb-3 rounded bg-red-50 px-3 py-2 text-xs text-[var(--error)]">{data.validation_error}</p>
+        )}
+
         {data.missing_fields && data.missing_fields.length > 0 && (
           <div className="mb-3">
             <span className="text-xs text-amber-600 font-medium">缺少字段: </span>
@@ -77,7 +81,7 @@ export default function SupplementForm({ data, onSubmit, resumePending = false, 
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); handleSubmit(); } }}
             disabled={resumePending}
-            placeholder="输入补充信息，如：零部件ID为P001，数量100，单价25.5"
+            placeholder="例如：订单号 PO-TEST-001，数量 2，单价 25.5"
             className="flex-1 px-3 py-2 text-sm border border-amber-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-400/30 bg-white"
           />
           <button

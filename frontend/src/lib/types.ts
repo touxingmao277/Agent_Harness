@@ -238,6 +238,7 @@ export interface InterruptData {
   // order_info_supplement
   extracted_data?: Record<string, unknown>;
   missing_fields?: string[];
+  validation_error?: string;
   message?: string;
   // hitl_approval
   order_data?: Record<string, unknown>;

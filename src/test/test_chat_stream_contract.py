@@ -675,6 +675,51 @@ class TestStructuredChatStream(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(event["data"]["missing_fields"], ["quantity"])
         self.assertTrue(next(item for item in events if item["event"] == "done")["data"]["interrupted"])
 
+    async def test_supplement_resume_reprompts_invalid_then_accepts_valid_values(self):
+        from typing_extensions import TypedDict
+        from langgraph.graph import StateGraph, START
+        from langgraph.checkpoint.memory import InMemorySaver
+        from src.agent.tools.hitl_tools import request_order_info
+
+        class State(TypedDict, total=False):
+            final_answer: str
+
+        def supplement_node(_state):
+            result = request_order_info.invoke({
+                "extracted_data": '{"partId":1}',
+                "missing_fields": '["orderNumber","quantity","unitPrice"]',
+            })
+            return {"final_answer": result}
+
+        graph = StateGraph(State)
+        graph.add_node("supplement", supplement_node)
+        graph.add_edge(START, "supplement")
+        loader = _FakeLoader()
+        loader.agent = graph.compile(checkpointer=InMemorySaver())
+        with patch("src.api_view.api.chat.agent_loader", loader):
+            initial = [_decode_sse(item) async for item in stream_chat_response("帮我下单购买零件 1", "supplement-real")]
+            first = next(item["data"] for item in initial if item["event"] == "interrupt")
+            self.assertEqual(first["extracted_data"]["orderDetail"][0]["partId"], 1)
+            self.assertIn("orderDetail[0].quantity", first["missing_fields"])
+
+            invalid = [_decode_sse(item) async for item in stream_chat_response(
+                "", "supplement-real", resume_data={"supplement": "订单号 PO-TEST-006，数量 0，单价 -1"}
+            )]
+            again = next(item["data"] for item in invalid if item["event"] == "interrupt")
+            self.assertIn("数量", again["validation_error"])
+            self.assertIn("单价", again["validation_error"])
+            self.assertIn("orderDetail[0].quantity", again["missing_fields"])
+            self.assertIn("orderDetail[0].unitPrice", again["missing_fields"])
+            self.assertEqual(again["extracted_data"]["orderNumber"], "PO-TEST-006")
+
+            valid = [_decode_sse(item) async for item in stream_chat_response(
+                "", "supplement-real", resume_data={"supplement": "数量 2，单价 12.50"}
+            )]
+            result = json.loads(next(item["data"]["content"] for item in valid if item["event"] == "final_message"))
+            self.assertEqual(result["orderNumber"], "PO-TEST-006")
+            self.assertEqual(result["orderDetail"][0], {"partId": 1, "quantity": 2, "unitPrice": 12.5})
+            self.assertFalse(next(item["data"]["interrupted"] for item in valid if item["event"] == "done"))
+
     async def test_multiple_approval_actions_are_not_silently_approved(self):
         from langgraph.types import Interrupt
 

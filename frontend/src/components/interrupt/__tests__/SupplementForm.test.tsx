@@ -3,6 +3,11 @@ import { describe, expect, it, vi } from "vitest";
 import SupplementForm from "../SupplementForm";
 
 describe("SupplementForm", () => {
+  it("announces a validation error while allowing correction", () => {
+    render(<SupplementForm data={{ interrupt_type: "order_info_supplement", validation_error: "订单号已存在，请重新填写。" }} onSubmit={vi.fn()} />);
+    expect(screen.getByRole("alert")).toHaveTextContent("订单号已存在");
+    expect(screen.getByRole("textbox", { name: "补充订单信息" })).toBeEnabled();
+  });
   it("shows requested fields, submits natural language once, and guards empty input", () => {
     const onSubmit = vi.fn();
     render(<SupplementForm data={{ interrupt_type: "order_info_supplement", missing_fields: ["零件编号"], extracted_data: { quantity: 2 } }} onSubmit={onSubmit} />);
