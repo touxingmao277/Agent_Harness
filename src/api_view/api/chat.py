@@ -42,6 +42,43 @@ def sse_event(event: str, data: dict) -> str:
     return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
 
 
+def sanitize_final_answer(value: object) -> str:
+    """Remove review/debug narration accidentally copied into the user answer."""
+    if not isinstance(value, str):
+        return ""
+    text = value.strip()
+    process_markers = (
+        "评审员的反馈",
+        "评审反馈",
+        "重新执行查询",
+        "严格遵守规范",
+        "以下是完全符合",
+    )
+    if any(marker in text for marker in process_markers):
+        anchors = (
+            "从order_page查询结果中，我只能报告：",
+            "从 order_page 查询结果中，我只能报告：",
+            "最终响应：",
+        )
+        positions = [text.find(anchor) for anchor in anchors if text.find(anchor) >= 0]
+        if positions:
+            text = text[min(positions):]
+            for anchor in anchors:
+                if text.startswith(anchor):
+                    text = text[len(anchor):].lstrip()
+                    break
+        else:
+            text = "\n\n".join(
+                part for part in text.split("\n\n")
+                if not any(marker in part for marker in process_markers)
+            ).strip()
+    if "最终响应：" in text:
+        text = text.split("最终响应：", 1)[0].rstrip()
+    if text.startswith("最终响应："):
+        text = text[len("最终响应："):].lstrip()
+    return text
+
+
 def _approval_event(value: dict) -> dict:
     """Translate one HITL action into a reviewable order summary."""
     actions = value.get("action_requests")
@@ -260,7 +297,6 @@ async def stream_chat_response(
         raise
 
     # 当前助手消息累积缓冲
-    assistant_content = ""
     final_content = ""
     message_id = str(uuid.uuid4())
     attachments = []
@@ -322,7 +358,7 @@ async def stream_chat_response(
                     new_phase = chunk.get("phase")
                     explicit_final = is_final_state(chunk)
                     if explicit_final:
-                        final_content = explicit_final
+                        final_content = sanitize_final_answer(explicit_final)
                     review_result = chunk.get("review_result")
                     if isinstance(review_result, dict):
                         verdict = review_result.get("verdict")
@@ -438,8 +474,10 @@ async def stream_chat_response(
                 # chunk 格式: (message_chunk, metadata_dict)
                 if isinstance(chunk, (list, tuple)) and len(chunk) >= 1:
                     token = chunk[0]
+                    token_metadata = chunk[1] if len(chunk) > 1 else {}
                 else:
                     token = chunk
+                    token_metadata = {}
 
                 if token is None:
                     continue
@@ -545,14 +583,18 @@ async def stream_chat_response(
 
                 # AIMessage 纯文本 → token 事件
                 message_kind = classify_stream_chunk(namespace, chunk_type, chunk)
-                if content and isinstance(content, str) and content.strip() and message_kind == StreamMessageKind.MAIN_FINAL_CANDIDATE:
+                if (
+                    content
+                    and isinstance(content, str)
+                    and content.strip()
+                    and message_kind == StreamMessageKind.MAIN_FINAL_CANDIDATE
+                    and not (isinstance(token_metadata, dict) and token_metadata.get("final_answer") is True)
+                ):
                     # 首次收到 token 时结束 thinking
                     if not thinking_emitted:
                         yield sse_event("thinking", {"status": "end"})
                         thinking_emitted = True
-                    assistant_content += content
 
-                    # 判断来源（通过 namespace 元组）
                     source = "main"
                     if namespace:
                         ns_str = str(namespace)
@@ -563,6 +605,7 @@ async def stream_chat_response(
                     yield sse_event("token", {"content": content, "source": source})
 
         # ===== 流正常结束 =====
+        final_content = sanitize_final_answer(final_content)
         if final_content:
             display_messages.append({
                 "id": message_id,

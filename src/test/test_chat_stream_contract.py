@@ -13,10 +13,21 @@ from src.api_view.services.stream_message_classifier import (
     is_final_state,
 )
 from src.agent.schema import Attachment
-from src.api_view.api.chat import safe_exception_traceback, stream_chat_response
+from src.api_view.api.chat import safe_exception_traceback, sanitize_final_answer, stream_chat_response
 
 
 class TestStreamMessageClassifier(unittest.TestCase):
+    def test_sanitize_final_answer_removes_review_process_preamble(self):
+        content = (
+            "我完全理解了评审员的反馈。让我重新执行查询并给出符合标准的响应：\n\n"
+            "从order_page查询结果中，我只能报告：\n\n"
+            "- PO-MANUAL-002：未找到\n- PO-MANUAL-003：找到，状态待审核"
+        )
+
+        self.assertEqual(
+            sanitize_final_answer(content),
+            "- PO-MANUAL-002：未找到\n- PO-MANUAL-003：找到，状态待审核",
+        )
     def test_error_traceback_masks_connection_credentials_and_sandbox_paths(self):
         try:
             raise RuntimeError(
@@ -196,6 +207,39 @@ class _FakeArtifactService:
 
 
 class TestStructuredChatStream(unittest.IsolatedAsyncioTestCase):
+    async def test_final_answer_hides_review_narration_and_emits_only_sanitized_result(self):
+        noisy_answer = (
+            "我完全理解了评审员的反馈。这是一个纯粹的只读查询任务，我必须严格遵守以下规则：\n\n"
+            "- 只能使用查询工具\n- 禁止调用写操作工具\n\n"
+            "让我重新执行查询并给出符合所有标准的响应：\n\n"
+            "从order_page查询结果中，我只能报告：\n\n"
+            "- PO-MANUAL-002：未找到\n- PO-MANUAL-003：找到，状态待审核\n\n"
+            "最终响应："
+        )
+
+        class NoisyFinalAgent:
+            async def astream(self, **_kwargs):
+                yield (), "messages", (AIMessage(content=noisy_answer), {"final_answer": True})
+                yield (), "values", {"phase": "result", "final_answer": noisy_answer}
+
+        loader = _FakeLoader()
+        loader.agent = NoisyFinalAgent()
+        with patch("src.api_view.api.chat.agent_loader", loader):
+            events = [
+                _decode_sse(event)
+                async for event in stream_chat_response(
+                    "检查采购订单是否存在 PO-MANUAL-002 与 PO-MANUAL-003",
+                    "noisy-final-answer-thread",
+                )
+            ]
+
+        final = next(event["data"] for event in events if event["event"] == "final_message")
+        self.assertEqual(
+            final["content"],
+            "- PO-MANUAL-002：未找到\n- PO-MANUAL-003：找到，状态待审核",
+        )
+        self.assertFalse(any(event["event"] == "token" for event in events))
+
     async def test_order_approval_event_contains_parsed_order_data(self):
         class ApprovalAgent:
             async def astream(self, **_kwargs):
