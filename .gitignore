@@ -30,6 +30,7 @@ out/
 next-env.d.ts
 
 # ============ 生成文件 / 下载目录 ============
+doc/
 src/download/
 src/skills/active/*/
 src/skills/staging/*/
