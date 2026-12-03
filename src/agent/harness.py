@@ -129,6 +129,12 @@ def detect_task_type(messages: list[Any], config: dict[str, Any]) -> str:
         if any(keyword in user_text for keyword in status_keywords):
             return "order_status"
 
+    # Inventory movements need a different review contract from stock reports.
+    movement_spec = task_types.get("inventory_movement")
+    if isinstance(movement_spec, dict):
+        if any(keyword in user_text for keyword in movement_spec.get("keywords", [])):
+            return "inventory_movement"
+
     for task_type, spec in task_types.items():
         keywords = spec.get("keywords", []) if isinstance(spec, dict) else []
         score = sum(1 for kw in keywords if kw in user_text)

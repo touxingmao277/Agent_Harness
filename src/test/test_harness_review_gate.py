@@ -32,12 +32,23 @@ class TestReviewGate(unittest.TestCase):
 
         self.assertEqual(updates["phase"], "planning")
         self.assertIn("库存工具", updates["rubric"])
+        self.assertIn("不得调用 inventory_inbound 或 inventory_outbound", updates["rubric"])
+
+    def test_inventory_movement_request_uses_a_failure_aware_rubric(self):
+        updates = self._updates_for("将零件 6 出库 999999 件")
+
+        self.assertEqual(updates["phase"], "planning")
+        self.assertEqual(updates["review_task_type"], "inventory_movement")
+        self.assertIn("code != 200", updates["rubric"])
+        self.assertIn("不得声称操作成功", updates["rubric"])
+        self.assertIn("不得改成入库", updates["rubric"])
 
     def test_every_whitelisted_business_type_starts_its_own_review(self):
         cases = {
             "查询所有供应商": "supplier_lookup",
             "查看供应商信用评级": "supplier",
             "查看库存预警": "inventory",
+            "将零件 6 出库 999999 件": "inventory_movement",
             "创建采购订单": "order",
             "将订单状态改为已发货": "order_status",
             "生成采购趋势分析报告": "analysis",
@@ -159,6 +170,11 @@ class TestReviewGate(unittest.TestCase):
         self.assertIn("无明确采购请求", MAIN_SYSTEM_PROMPT)
         self.assertIn("不得为了满足格式、建议或内部审查要求主动调用", MAIN_SYSTEM_PROMPT)
         self.assertIn("本轮工具返回或后端明确提供", MAIN_SYSTEM_PROMPT)
+
+    def test_main_prompt_reports_failed_business_writes_without_substitution(self):
+        self.assertIn("工具返回明确失败", MAIN_SYSTEM_PROMPT)
+        self.assertIn("不得声称该操作成功", MAIN_SYSTEM_PROMPT)
+        self.assertIn("不得擅自改成其他写操作", MAIN_SYSTEM_PROMPT)
 
 
 if __name__ == "__main__":
