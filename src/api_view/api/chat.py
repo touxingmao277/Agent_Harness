@@ -48,16 +48,21 @@ def sanitize_final_answer(value: object) -> str:
         return ""
     text = value.strip()
     process_markers = (
-        "评审员的反馈",
+        "评审员",
+        "评审器",
         "评审反馈",
         "重新执行查询",
         "严格遵守规范",
+        "严格遵守所有准则",
+        "完美的只读查询",
+        "必须遵守的规则",
         "以下是完全符合",
     )
     if any(marker in text for marker in process_markers):
         anchors = (
             "从order_page查询结果中，我只能报告：",
             "从 order_page 查询结果中，我只能报告：",
+            "最终符合所有标准的响应：",
             "最终响应：",
         )
         positions = [text.find(anchor) for anchor in anchors if text.find(anchor) >= 0]
@@ -358,7 +363,7 @@ async def stream_chat_response(
                     new_phase = chunk.get("phase")
                     explicit_final = is_final_state(chunk)
                     if explicit_final:
-                        final_content = sanitize_final_answer(explicit_final)
+                        final_content = explicit_final
                     review_result = chunk.get("review_result")
                     if isinstance(review_result, dict):
                         verdict = review_result.get("verdict")
@@ -605,7 +610,10 @@ async def stream_chat_response(
                     yield sse_event("token", {"content": content, "source": source})
 
         # ===== 流正常结束 =====
+        has_terminal_answer = bool(final_content)
         final_content = sanitize_final_answer(final_content)
+        if has_terminal_answer and not final_content:
+            final_content = "本轮处理已完成。"
         if final_content:
             display_messages.append({
                 "id": message_id,

@@ -28,6 +28,15 @@ class TestStreamMessageClassifier(unittest.TestCase):
             sanitize_final_answer(content),
             "- PO-MANUAL-002：未找到\n- PO-MANUAL-003：找到，状态待审核",
         )
+
+    def test_sanitize_final_answer_discards_review_compliance_script_without_result(self):
+        content = (
+            "我完全理解了评审员的所有反馈。让我严格遵守所有准则，执行一次完美的只读查询：\n\n"
+            "**必须遵守的规则：**\n- 只调用 order_page\n- 禁止调用写操作工具\n\n"
+            "让我给出最终符合所有标准的响应："
+        )
+
+        self.assertEqual(sanitize_final_answer(content), "")
     def test_error_traceback_masks_connection_credentials_and_sandbox_paths(self):
         try:
             raise RuntimeError(
@@ -239,6 +248,25 @@ class TestStructuredChatStream(unittest.IsolatedAsyncioTestCase):
             "- PO-MANUAL-002：未找到\n- PO-MANUAL-003：找到，状态待审核",
         )
         self.assertFalse(any(event["event"] == "token" for event in events))
+
+    async def test_final_answer_with_only_review_narration_gets_neutral_completion(self):
+        class ReviewOnlyAgent:
+            async def astream(self, **_kwargs):
+                yield (), "values", {
+                    "phase": "result",
+                    "final_answer": "我完全理解了评审员的所有反馈。必须遵守的规则：只读查询。",
+                }
+
+        loader = _FakeLoader()
+        loader.agent = ReviewOnlyAgent()
+        with patch("src.api_view.api.chat.agent_loader", loader):
+            events = [
+                _decode_sse(event)
+                async for event in stream_chat_response("查询订单", "review-only-final-thread")
+            ]
+
+        final = next(event["data"] for event in events if event["event"] == "final_message")
+        self.assertEqual(final["content"], "本轮处理已完成。")
 
     async def test_order_approval_event_contains_parsed_order_data(self):
         class ApprovalAgent:
