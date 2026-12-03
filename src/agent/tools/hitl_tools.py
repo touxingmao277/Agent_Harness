@@ -167,6 +167,8 @@ def request_order_info(extracted_data: str, missing_fields: str) -> str:
     """
     try:
         data = json.loads(extracted_data) if isinstance(extracted_data, str) else extracted_data
+        if isinstance(data, str):
+            data = json.loads(data)
     except (json.JSONDecodeError, TypeError):
         return "Error: extracted_data must be valid JSON containing an object"
     if not isinstance(data, dict):

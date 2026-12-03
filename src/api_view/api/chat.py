@@ -8,6 +8,7 @@
 - display_messages 实时累积（用户消息 + 助手回复 + 工具调用）
 - SSE 事件协议: token / tool_start / tool_args / tool_result / tool_end / interrupt / done
 """
+import inspect
 import json
 import re
 import traceback
@@ -39,6 +40,33 @@ def create_artifact_service() -> ArtifactService:
 def sse_event(event: str, data: dict) -> str:
     """格式化 SSE 事件（严格遵循 event:/data: 协议）"""
     return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
+
+
+def _approval_event(value: dict) -> dict:
+    """Translate one HITL action into a reviewable order summary."""
+    actions = value.get("action_requests")
+    if isinstance(actions, list):
+        if len(actions) != 1 or not isinstance(actions[0], dict):
+            raise ValueError("unsupported approval action count")
+        action = actions[0]
+        name = action.get("name", "")
+        args = action.get("args") or {}
+        if not isinstance(args, dict):
+            raise ValueError("invalid approval arguments")
+        order_data = args.get("order_data", args)
+        if isinstance(order_data, str):
+            try:
+                order_data = json.loads(order_data)
+            except (json.JSONDecodeError, TypeError):
+                order_data = {"order_data": order_data}
+        if not isinstance(order_data, dict):
+            order_data = {"order_data": order_data}
+        if "id" in args:
+            order_data = {"id": args["id"], **order_data}
+        return {"interrupt_type": "hitl_approval", "tool_name": name,
+                "tool_args": args, "order_data": order_data}
+    return {"interrupt_type": "hitl_approval", "tool_name": value.get("tool_name", ""),
+            "tool_args": value.get("tool_args", value), "order_data": value.get("tool_args", value)}
 
 
 def classify_stream_error(exc: Exception) -> str:
@@ -110,6 +138,33 @@ def safe_tool_text(value: object, *, limit: int) -> str:
     text = value if isinstance(value, str) else str(value)
     text = re.sub(r"/workspace(?:/[^\s\"'<>]*)?", "[sandbox file]", text)
     return text[:limit]
+
+
+def is_rejected_resume(resume_data: object) -> bool:
+    """Return whether a resume request rejects every pending approval action."""
+
+    if not isinstance(resume_data, dict):
+        return False
+    decisions = resume_data.get("decisions")
+    return (
+        isinstance(decisions, list)
+        and bool(decisions)
+        and all(isinstance(decision, dict) and decision.get("type") == "reject" for decision in decisions)
+    )
+
+
+async def clear_thread_state(loader: object, thread_id: str) -> None:
+    """Best-effort cleanup after a terminal approval rejection."""
+
+    clear_state = getattr(loader, "clear_thread_state", None)
+    if not callable(clear_state):
+        return
+    try:
+        result = clear_state(thread_id)
+        if inspect.isawaitable(result):
+            await result
+    except Exception:
+        web_logger.warning("approval_rejection_checkpoint_cleanup_failed", exc_info=True)
 
 
 def normalize_structured_artifact(value: object, model_type):
@@ -225,6 +280,35 @@ async def stream_chat_response(
         # 发射“深度思考”事件（前端展示思考动画）
         yield sse_event("thinking", {"status": "start"})
 
+        if is_rejected_resume(resume_data):
+            rejection_content = "审批已拒绝，未执行申请的操作。"
+            await clear_thread_state(agent_loader, thread_id)
+            display_messages.append({
+                "id": message_id,
+                "role": "assistant",
+                "content": rejection_content,
+                "tool_calls": [],
+                "attachments": [],
+                "review": None,
+                "web_evidence": [],
+                "skill_operations": [],
+                "schema_version": 3,
+                "timestamp": datetime.now().isoformat(),
+            })
+            await agent_loader.save_display_messages(thread_id, display_messages)
+            await agent_loader.save_harness_trace(thread_id, harness_trace)
+            yield sse_event("thinking", {"status": "end"})
+            yield sse_event("final_message", {
+                "message_id": message_id,
+                "content": rejection_content,
+                "attachments": [],
+                "review": None,
+                "web_evidence": [],
+                "skill_operations": [],
+            })
+            yield sse_event("done", {"thread_id": thread_id, "interrupted": False})
+            return
+
         async for namespace, chunk_type, chunk in agent_loader.agent.astream(
             input=current_input,
             config=config,
@@ -282,8 +366,9 @@ async def stream_chat_response(
                                 })
 
                     # --- 中断检测 ---
-                    if chunk.get("interrupts"):
-                        for interrupt_item in chunk["interrupts"]:
+                    interrupts = chunk.get("__interrupt__") or chunk.get("interrupts")
+                    if interrupts:
+                        for interrupt_item in interrupts:
                             interrupt_value = (
                                 interrupt_item.value
                                 if hasattr(interrupt_item, "value")
@@ -299,12 +384,7 @@ async def stream_chat_response(
                                         "extracted_data": interrupt_value.get("current_data", {}),
                                     })
                                 elif "action_requests" in interrupt_value:
-                                    yield sse_event("interrupt", {
-                                        "interrupt_type": "hitl_approval",
-                                        "tool_name": interrupt_value.get("tool_name", ""),
-                                        "tool_args": interrupt_value.get("action_requests", {}),
-                                        "order_data": interrupt_value.get("action_requests", {}),
-                                    })
+                                    yield sse_event("interrupt", _approval_event(interrupt_value))
                                 else:
                                     # 通用中断（interrupt_on 触发的审批）
                                     yield sse_event("interrupt", {
@@ -352,6 +432,9 @@ async def stream_chat_response(
 
             # ===== Messages 流处理 =====
             if chunk_type == "messages":
+                namespace_text = "/".join(map(str, namespace)).lower()
+                if "rubric" in namespace_text or "grader" in namespace_text:
+                    continue
                 # chunk 格式: (message_chunk, metadata_dict)
                 if isinstance(chunk, (list, tuple)) and len(chunk) >= 1:
                     token = chunk[0]

@@ -121,6 +121,30 @@ describe("useChat interrupt and queue safety", () => {
     expect(result.current.error).toContain("停止接收响应");
   });
 
+  it("clears a rejected approval after its terminal response arrives", () => {
+    const { result } = renderHook(() => useChat());
+    act(() => result.current.sendMessage("创建订单"));
+    act(() => mocks.onEvent?.({
+      type: "interrupt",
+      interrupt_type: "hitl_approval",
+      data: { interrupt_type: "hitl_approval", tool_name: "order_create" },
+    }));
+    act(() => mocks.onEvent?.({ type: "done", thread_id: "thread-1", interrupted: true }));
+
+    act(() => result.current.resumeWith({ decisions: [{ type: "reject" }] }));
+    act(() => mocks.onEvent?.({
+      type: "final_message",
+      message_id: "rejected-1",
+      content: "审批已拒绝，未执行申请的操作。",
+      attachments: [],
+    }));
+    act(() => mocks.onEvent?.({ type: "done", thread_id: "thread-1", interrupted: false }));
+
+    expect(result.current.interrupted).toBe(false);
+    expect(result.current.interruptData).toBeNull();
+    expect(result.current.messages.at(-1)?.content).toContain("未执行");
+  });
+
   it.each(["new chat", "history switch"] as const)("clears queued work and execution details on %s", (action) => {
     const { result } = renderHook(() => useChat());
     act(() => result.current.sendMessage("查询旧会话"));

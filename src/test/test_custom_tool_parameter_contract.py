@@ -1,4 +1,5 @@
 """Parameter validation tests for custom tools without external side effects."""
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -126,6 +127,17 @@ class TestCustomToolParameterContract(unittest.TestCase):
 
         self.assertIn("extracted_data", bad_data)
         self.assertIn("missing_fields", bad_fields)
+
+    def test_request_order_info_accepts_one_extra_json_encoding(self):
+        result = request_order_info.invoke({
+            "extracted_data": json.dumps(json.dumps({
+                "orderNumber": "PO-MANUAL-001",
+                "orderDetail": [{"partId": 1, "quantity": 2, "unitPrice": 12.5}],
+            })),
+            "missing_fields": "[]",
+        })
+
+        self.assertEqual(json.loads(result)["orderNumber"], "PO-MANUAL-001")
 
     def test_document_rejects_empty_required_fields_and_unsafe_filename(self):
         with tempfile.TemporaryDirectory() as temp_dir:

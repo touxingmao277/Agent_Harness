@@ -34,6 +34,11 @@ class TestReviewGate(unittest.TestCase):
         self.assertIn("库存工具", updates["rubric"])
         self.assertIn("不得调用 inventory_inbound 或 inventory_outbound", updates["rubric"])
 
+    def test_inventory_lookup_wins_over_generic_query_keyword(self):
+        updates = self._updates_for("查询库存")
+
+        self.assertEqual(updates["review_task_type"], "inventory")
+
     def test_inventory_movement_request_uses_a_failure_aware_rubric(self):
         updates = self._updates_for("将零件 6 出库 999999 件")
 
@@ -51,6 +56,18 @@ class TestReviewGate(unittest.TestCase):
                 self.assertIn("order_page", updates["rubric"])
                 self.assertIn("精确匹配", updates["rubric"])
                 self.assertIn("不得调用 request_order_info", updates["rubric"])
+
+    def test_order_existence_check_with_multiple_numbers_is_read_only(self):
+        updates = self._updates_for("检查采购订单是否存在 PO-MANUAL-002 与 PO-MANUAL-003")
+
+        self.assertEqual(updates["review_task_type"], "order_lookup")
+        self.assertIn("不得调用 request_order_info", updates["rubric"])
+
+    def test_empty_order_lookup_requires_explicit_not_found_result(self):
+        updates = self._updates_for("查询订单 PO-MANUAL-002")
+
+        self.assertIn("records 为空", updates["rubric"])
+        self.assertIn("未找到", updates["rubric"])
 
     def test_order_writes_are_not_misclassified_as_lookups(self):
         for message, task_type in (("查询订单后修改订单", "order"),
@@ -198,6 +215,11 @@ class TestReviewGate(unittest.TestCase):
         self.assertIn("工具返回明确失败", MAIN_SYSTEM_PROMPT)
         self.assertIn("不得声称该操作成功", MAIN_SYSTEM_PROMPT)
         self.assertIn("不得擅自改成其他写操作", MAIN_SYSTEM_PROMPT)
+
+    def test_order_creation_uses_approval_card_without_duplicate_confirmation(self):
+        self.assertIn("直接调用 `order_create` 或 `order_update`", MAIN_SYSTEM_PROMPT)
+        self.assertIn("不要在正文再次询问是否确认", MAIN_SYSTEM_PROMPT)
+        self.assertIn("不得计算或展示 `totalAmount`", MAIN_SYSTEM_PROMPT)
 
 
 if __name__ == "__main__":

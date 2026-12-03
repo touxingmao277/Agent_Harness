@@ -142,6 +142,19 @@ def detect_task_type(messages: list[Any], config: dict[str, Any]) -> str:
         if any(keyword in user_text for keyword in movement_spec.get("keywords", [])):
             return "inventory_movement"
 
+    # A generic query word such as "查询" must not outrank the business
+    # domain in requests like "查询库存". Keep inventory lookups on the
+    # inventory rubric unless the request explicitly targets an order.
+    inventory_spec = task_types.get("inventory")
+    order_spec = task_types.get("order")
+    if isinstance(inventory_spec, dict):
+        has_inventory_keyword = any(keyword in user_text for keyword in inventory_spec.get("keywords", []))
+        has_order_keyword = isinstance(order_spec, dict) and any(
+            keyword in user_text for keyword in order_spec.get("keywords", [])
+        )
+        if has_inventory_keyword and not has_order_keyword:
+            return "inventory"
+
     for task_type, spec in task_types.items():
         keywords = spec.get("keywords", []) if isinstance(spec, dict) else []
         score = sum(1 for kw in keywords if kw in user_text)

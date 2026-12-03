@@ -312,6 +312,7 @@ def create_main_agent(
     from .middlewares.memory_update import MemoryUpdateMiddleware
     from .middlewares.sandbox_breaker import SandboxCircuitBreakerMiddleware
     from .middlewares.skill_discovery_guard import SkillDiscoveryGuardMiddleware
+    from .middlewares.order_lookup_guard import OrderLookupGuardMiddleware
     # Harness 阶段状态机 + 评审器（真 Harness 架构核心）
     from .harness import HarnessPhaseMiddleware, load_harness_config
 
@@ -333,6 +334,7 @@ def create_main_agent(
         SkillsSyncMiddleware(skills_dir=SKILLS_DIR, sandbox_backend=sandbox_backend),  # 4. 技能同步
         UserSkillsRestoreMiddleware(store=store, user_id=user_context.user_id),  # 5. 技能恢复
         SkillDiscoveryGuardMiddleware(),                              # 6. 仅允许受控路径调用本地 Skill
+        OrderLookupGuardMiddleware(),                                 # 6.5 只读订单查询禁止写工具
         ToolsSummarizationMiddleware(),                               # 7. 摘要监控
         MemoryUpdateMiddleware(store=store, user_id=user_context.user_id),      # 8. 偏好提取
         SandboxCircuitBreakerMiddleware(failure_threshold=3, recovery_timeout=60),  # 9. 熔断器

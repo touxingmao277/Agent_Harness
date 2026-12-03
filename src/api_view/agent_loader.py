@@ -113,6 +113,14 @@ class AgentLoader:
             }
         }
 
+    async def clear_thread_state(self, thread_id: str) -> None:
+        """Clear persisted graph state after a terminally rejected approval."""
+        if self._checkpointer is None:
+            return
+        delete_thread = getattr(self._checkpointer, "delete_thread", None)
+        if callable(delete_thread):
+            delete_thread(thread_id)
+
     def generate_thread_id(self) -> str:
         """生成新的会话线程ID"""
         return str(uuid.uuid4())

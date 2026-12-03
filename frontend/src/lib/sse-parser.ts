@@ -30,7 +30,12 @@ export class SSEParser {
         const currentData = this.dataLines.join("\n");
         try {
           const parsed = JSON.parse(currentData);
-          const event: SSEEvent = { type: this.currentEvent, ...parsed } as SSEEvent;
+          const event: SSEEvent = {
+            type: this.currentEvent,
+            ...(this.currentEvent === "interrupt" && parsed.data === undefined
+              ? { data: parsed }
+              : parsed),
+          } as SSEEvent;
           events.push(event);
         } catch {
           // 非 JSON data，构造简单事件
