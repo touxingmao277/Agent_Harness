@@ -16,7 +16,7 @@ import uuid
 from typing import AsyncGenerator
 from datetime import datetime
 
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
 from langgraph.types import Command
 
@@ -111,6 +111,33 @@ def _approval_event(value: dict) -> dict:
             "tool_args": value.get("tool_args", value), "order_data": value.get("tool_args", value)}
 
 
+def interrupt_payload_from_state(state: object) -> dict | None:
+    """Convert a persisted LangGraph interrupt into the frontend payload."""
+    interrupts = getattr(state, "interrupts", None)
+    if not interrupts:
+        return None
+    item = interrupts[0]
+    value = item.value if hasattr(item, "value") else item
+    if not isinstance(value, dict):
+        return None
+    if value.get("type") == "order_info_request":
+        return {
+            "interrupt_type": "order_info_supplement",
+            "missing_fields": value.get("missing_fields", []),
+            "message": value.get("message", ""),
+            "validation_error": value.get("validation_error", ""),
+            "extracted_data": value.get("current_data", {}),
+        }
+    if "action_requests" in value:
+        return _approval_event(value)
+    return {
+        "interrupt_type": "hitl_approval",
+        "tool_name": value.get("tool_name", ""),
+        "tool_args": value.get("tool_args", value),
+        "order_data": value.get("tool_args", value),
+    }
+
+
 def classify_stream_error(exc: Exception) -> str:
     """Map internal failures to a small, UI-safe diagnostic vocabulary."""
 
@@ -196,17 +223,14 @@ def is_rejected_resume(resume_data: object) -> bool:
 
 
 async def clear_thread_state(loader: object, thread_id: str) -> None:
-    """Best-effort cleanup after a terminal approval rejection."""
+    """Clear the persisted graph checkpoint after a terminal approval rejection."""
 
     clear_state = getattr(loader, "clear_thread_state", None)
     if not callable(clear_state):
-        return
-    try:
-        result = clear_state(thread_id)
-        if inspect.isawaitable(result):
-            await result
-    except Exception:
-        web_logger.warning("approval_rejection_checkpoint_cleanup_failed", exc_info=True)
+        raise RuntimeError("Approval state cleanup is unavailable")
+    result = clear_state(thread_id)
+    if inspect.isawaitable(result):
+        await result
 
 
 def normalize_structured_artifact(value: object, model_type):
@@ -322,7 +346,11 @@ async def stream_chat_response(
         yield sse_event("thinking", {"status": "start"})
 
         if is_rejected_resume(resume_data):
-            rejection_content = "审批已拒绝，未执行申请的操作。"
+            rejection_content = (
+                "任务已终止，未执行申请的操作。"
+                if resume_data.get("cancel_task") is True
+                else "审批已拒绝，未执行申请的操作。"
+            )
             await clear_thread_state(agent_loader, thread_id)
             display_messages.append({
                 "id": message_id,
@@ -439,6 +467,9 @@ async def stream_chat_response(
                         # Interrupted turns deliberately keep no partial assistant body.
                         await agent_loader.save_display_messages(thread_id, display_messages)
                         await agent_loader.save_harness_trace(thread_id, harness_trace)
+                        if message:
+                            title = message[:20] + "..." if len(message) > 20 else message
+                            await agent_loader.save_conversation(thread_id, user_id, title)
                         if not thinking_emitted:
                             yield sse_event("thinking", {"status": "end"})
                             thinking_emitted = True
@@ -753,9 +784,14 @@ async def chat_state(thread_id: str):
     try:
         state = await agent_loader.agent.aget_state(config)
         is_interrupted = bool(state.next) if state else False
-        return {"thread_id": thread_id, "interrupted": is_interrupted}
-    except Exception:
-        return {"thread_id": thread_id, "interrupted": False}
+        return {
+            "thread_id": thread_id,
+            "interrupted": is_interrupted,
+            "interrupt_data": interrupt_payload_from_state(state) if is_interrupted else None,
+        }
+    except Exception as exc:
+        web_logger.exception("chat_state_load_failed", extra={"thread_id": thread_id})
+        raise HTTPException(status_code=503, detail="会话状态暂时无法读取，请稍后重试") from exc
 
 
 @router.get("/{thread_id}/history")

@@ -1,6 +1,7 @@
 "use client";
 
-import { ShieldCheck, Check, X } from "lucide-react";
+import { useState } from "react";
+import { ShieldCheck, Check, X, ChevronDown, ChevronUp } from "lucide-react";
 import { InterruptData } from "@/lib/types";
 
 interface Props {
@@ -32,6 +33,7 @@ function displayValue(value: unknown): string {
 }
 
 export default function ApprovalCard({ data, onApprove, onReject, resumePending = false, resumeError }: Props) {
+  const [collapsed, setCollapsed] = useState(false);
   const orderData = data.order_data || data.tool_args || {};
   const knownFields = Object.entries(orderData).filter(([key]) => key in FIELD_LABELS);
   const otherFields = Object.entries(orderData).filter(([key]) => !(key in FIELD_LABELS));
@@ -47,8 +49,15 @@ export default function ApprovalCard({ data, onApprove, onReject, resumePending 
           <span className="text-sm font-medium text-[var(--ink)]">
             订单审批确认
           </span>
+          <button type="button" onClick={() => setCollapsed(!collapsed)} aria-label={collapsed ? "展开审批" : "收起审批"} aria-expanded={!collapsed} className="ml-auto icon-button">
+            {collapsed ? <ChevronDown size={16} /> : <ChevronUp size={16} />}
+          </button>
+          <button type="button" onClick={onReject} disabled={resumePending} aria-label="关闭并终止任务" title="关闭并终止任务" className="icon-button disabled:opacity-50">
+            <X size={16} />
+          </button>
         </div>
 
+        {!collapsed && <>
         <p className="mb-3 text-xs text-[var(--body)]">
           以下操作需要您的审批确认：
           {data.tool_name && (
@@ -90,6 +99,7 @@ export default function ApprovalCard({ data, onApprove, onReject, resumePending 
             拒绝
           </button>
         </div>
+        </>}
       </div>
     </div>
   );

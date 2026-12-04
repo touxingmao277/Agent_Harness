@@ -5,14 +5,18 @@ import Sidebar from "@/components/sidebar/Sidebar";
 import ChatArea from "@/components/chat/ChatArea";
 import { useChat } from "@/hooks/useChat";
 import { useHistory } from "@/hooks/useHistory";
-import { getMessages } from "@/lib/api";
+import { getChatState, getMessages } from "@/lib/api";
 import { ChatMessage, SkillOperationPayload, WebEvidencePayload, toSkillOperation, toWebEvidence } from "@/lib/types";
 import { WorkDetailsTab } from "@/components/chat/WorkDetailsPanel";
+
+const ACTIVE_THREAD_KEY = "harness.activeThreadId";
 
 export default function Home() {
   const chat = useChat();
   const history = useHistory();
   const wasStreaming = useRef(false);
+  const selectionVersion = useRef(0);
+  const restoreStarted = useRef(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [detailsTab, setDetailsTab] = useState<WorkDetailsTab>("steps");
@@ -30,9 +34,12 @@ export default function Home() {
 
   const handleSelectThread = useCallback(
     async (threadId: string) => {
+      const version = ++selectionVersion.current;
       try {
         setThreadLoadError(null);
-        const data = await getMessages(threadId);
+        const [data, state] = await Promise.all([getMessages(threadId), getChatState(threadId)]);
+        if (version !== selectionVersion.current) return;
+        if (state.interrupted && !state.interrupt_data) throw new Error("审批状态无法恢复，请稍后重试。 ");
         const msgs: ChatMessage[] = (data.messages || data || []).map(
           (m: Record<string, unknown>, idx: number) => ({
             id: (m.id as string) || `msg-${idx}`,
@@ -58,18 +65,30 @@ export default function Home() {
                 : Date.now(),
           })
         );
-        chat.loadThread(threadId, msgs);
+        chat.loadThread(threadId, msgs, state);
+        localStorage.setItem(ACTIVE_THREAD_KEY, threadId);
       } catch (error) {
-        setThreadLoadError(error instanceof Error ? error.message : "会话消息加载失败");
+        if (version === selectionVersion.current) setThreadLoadError(error instanceof Error ? error.message : "会话消息加载失败");
       }
     },
     [chat]
   );
 
+  useEffect(() => {
+    if (restoreStarted.current) return;
+    restoreStarted.current = true;
+    const savedThread = localStorage.getItem(ACTIVE_THREAD_KEY);
+    if (savedThread) void handleSelectThread(savedThread);
+  }, [handleSelectThread]);
+
   const handleDeleteThread = useCallback(
     async (threadId: string) => {
       const removed = await history.remove(threadId);
-      if (removed && threadId === chat.threadId) chat.newChat();
+      if (removed && threadId === chat.threadId) {
+        selectionVersion.current++;
+        localStorage.removeItem(ACTIVE_THREAD_KEY);
+        chat.newChat();
+      }
     },
     [history, chat]
   );
@@ -89,6 +108,10 @@ export default function Home() {
     chat.resumeWith({ decisions: [{ type: "reject" }] });
   }, [chat]);
 
+  const handleCancel = useCallback(() => {
+    chat.resumeWith({ decisions: [{ type: "reject" }], cancel_task: true });
+  }, [chat]);
+
   return (
     <div className="relative flex h-dvh min-h-0 overflow-hidden">
       {mobileSidebarOpen && (
@@ -106,6 +129,9 @@ export default function Home() {
           searchQuery={history.searchQuery}
           onSearchChange={history.setSearchQuery}
           onNewChat={() => {
+            selectionVersion.current++;
+            localStorage.removeItem(ACTIVE_THREAD_KEY);
+            setThreadLoadError(null);
             chat.newChat();
             setMobileSidebarOpen(false);
           }}
@@ -132,13 +158,18 @@ export default function Home() {
         pendingQueue={chat.pendingQueue}
         phase={chat.phase}
         phaseLabel={chat.phaseLabel}
-        onSend={chat.sendMessage}
+        onSend={(text) => {
+          selectionVersion.current++;
+          localStorage.setItem(ACTIVE_THREAD_KEY, chat.threadId);
+          chat.sendMessage(text);
+        }}
         onRemoveQueued={chat.removeQueuedMessage}
         onClearQueue={chat.clearQueue}
         onStop={chat.stop}
         onSupplement={handleSupplement}
         onApprove={handleApprove}
         onReject={handleReject}
+        onCancel={handleCancel}
         onOpenSidebar={() => setMobileSidebarOpen(true)}
         onToggleDetails={() => setDetailsOpen((open) => !open)}
         detailsOpen={detailsOpen}

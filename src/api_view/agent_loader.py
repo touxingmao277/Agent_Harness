@@ -116,10 +116,11 @@ class AgentLoader:
     async def clear_thread_state(self, thread_id: str) -> None:
         """Clear persisted graph state after a terminally rejected approval."""
         if self._checkpointer is None:
-            return
+            raise RuntimeError("Checkpoint storage is unavailable")
         delete_thread = getattr(self._checkpointer, "delete_thread", None)
-        if callable(delete_thread):
-            delete_thread(thread_id)
+        if not callable(delete_thread):
+            raise RuntimeError("Checkpoint deletion is unavailable")
+        delete_thread(thread_id)
 
     def generate_thread_id(self) -> str:
         """生成新的会话线程ID"""

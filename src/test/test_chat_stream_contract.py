@@ -184,6 +184,7 @@ class _FakeLoader:
         self.agent = _FakeAgent()
         self.saved_messages = []
         self.traces = []
+        self.saved_conversations = []
 
     def create_config(self, thread_id):
         return {"configurable": {"thread_id": thread_id}}
@@ -197,8 +198,8 @@ class _FakeLoader:
     async def save_harness_trace(self, _thread_id, trace):
         self.traces = trace
 
-    async def save_conversation(self, *_args, **_kwargs):
-        return None
+    async def save_conversation(self, *args, **_kwargs):
+        self.saved_conversations.append(args)
 
 
 class _FakeArtifactService:
@@ -605,14 +606,21 @@ class TestStructuredChatStream(unittest.IsolatedAsyncioTestCase):
         graph.add_node("approval", approval_node)
         graph.add_edge(START, "approval")
         loader = _FakeLoader()
+        loader.initialize = AsyncMock()
         loader.agent = graph.compile(checkpointer=InMemorySaver())
+        loader.clear_thread_state = AsyncMock(side_effect=lambda thread_id: loader.agent.checkpointer.delete_thread(thread_id))
         with patch("src.api_view.api.chat.agent_loader", loader):
-            events = [_decode_sse(item) async for item in stream_chat_response("创建订单", "interrupt-probe")]
+            events = [_decode_sse(item) async for item in stream_chat_response("创建订单", "interrupt-probe", user_id="user-001")]
             approval = next(item for item in events if item["event"] == "interrupt")
             self.assertEqual(approval["data"]["tool_name"], "order_create")
             self.assertEqual(approval["data"]["order_data"]["orderNumber"], "PO-MANUAL-001")
             self.assertEqual(approval["data"]["order_data"]["orderDetail"][0]["quantity"], 2)
             self.assertTrue(next(item for item in events if item["event"] == "done")["data"]["interrupted"])
+            from src.api_view.api.chat import chat_state
+            restored = await chat_state("interrupt-probe")
+            self.assertTrue(restored["interrupted"])
+            self.assertEqual(restored["interrupt_data"]["order_data"]["orderNumber"], "PO-MANUAL-001")
+            self.assertIn(("interrupt-probe", "user-001", "创建订单"), loader.saved_conversations)
             self.assertEqual(writes, [])
             resumed = [_decode_sse(item) async for item in stream_chat_response("", "interrupt-probe", resume_data={"decisions": [{"type": "approve"}]})]
             self.assertEqual(writes, ["created"])
@@ -655,6 +663,39 @@ class TestStructuredChatStream(unittest.IsolatedAsyncioTestCase):
         self.assertIn("审批已拒绝", final["data"]["content"])
         self.assertIn("未执行", final["data"]["content"])
         self.assertFalse(next(item for item in rejected if item["event"] == "done")["data"]["interrupted"])
+
+    async def test_rejected_resume_reports_checkpoint_cleanup_failure(self):
+        class InterruptedAgent:
+            async def astream(self, **_kwargs):
+                raise AssertionError("rejected approval must not resume the agent")
+                yield
+
+        loader = _FakeLoader()
+        loader.agent = InterruptedAgent()
+        loader.clear_thread_state = AsyncMock(side_effect=RuntimeError("checkpoint unavailable"))
+        with patch("src.api_view.api.chat.agent_loader", loader):
+            events = [_decode_sse(item) async for item in stream_chat_response(
+                "", "reject-cleanup-failure", resume_data={"decisions": [{"type": "reject"}]}
+            )]
+
+        self.assertTrue(any(item["event"] == "error" for item in events))
+        self.assertFalse(any(item["event"] == "final_message" for item in events))
+
+    async def test_cancelling_supplement_terminates_without_resuming_agent(self):
+        class InterruptedAgent:
+            async def astream(self, **_kwargs):
+                raise AssertionError("cancelled task must not resume the agent")
+                yield
+
+        loader = _FakeLoader()
+        loader.agent = InterruptedAgent()
+        loader.clear_thread_state = AsyncMock()
+        with patch("src.api_view.api.chat.agent_loader", loader):
+            events = [_decode_sse(item) async for item in stream_chat_response(
+                "", "cancel-supplement", resume_data={"decisions": [{"type": "reject"}], "cancel_task": True}
+            )]
+        loader.clear_thread_state.assert_awaited_once_with("cancel-supplement")
+        self.assertIn("任务已终止", next(item for item in events if item["event"] == "final_message")["data"]["content"])
 
     async def test_real_interrupt_key_supports_order_info_supplement(self):
         from langgraph.types import Interrupt

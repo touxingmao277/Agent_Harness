@@ -3,6 +3,16 @@ import { describe, expect, it, vi } from "vitest";
 import ApprovalCard from "../ApprovalCard";
 
 describe("ApprovalCard", () => {
+  it("can collapse and expand and terminate a pending approval", () => {
+    const onReject = vi.fn();
+    render(<ApprovalCard data={{ interrupt_type: "hitl_approval" }} onApprove={vi.fn()} onReject={onReject} />);
+    fireEvent.click(screen.getByRole("button", { name: "收起审批" }));
+    expect(screen.queryByRole("button", { name: "批准执行" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "展开审批" }));
+    expect(screen.getByRole("button", { name: "批准执行" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "关闭并终止任务" }));
+    expect(onReject).toHaveBeenCalledTimes(1);
+  });
   it("summarizes order fields and safely shows nested and unknown values", () => {
     render(
       <ApprovalCard

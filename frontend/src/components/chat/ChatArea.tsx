@@ -28,6 +28,7 @@ interface Props {
   onSupplement: (text: string) => void;
   onApprove: () => void;
   onReject: () => void;
+  onCancel: () => void;
   onOpenSidebar: () => void;
   onToggleDetails: () => void;
   detailsOpen: boolean;
@@ -57,6 +58,7 @@ export default function ChatArea({
   onSupplement,
   onApprove,
   onReject,
+  onCancel,
   onOpenSidebar,
   onToggleDetails,
   detailsOpen,
@@ -90,7 +92,7 @@ export default function ChatArea({
           <section className="flex min-h-0 min-w-0 flex-1 flex-col">
             {hasMessages ? <MessageList messages={messages} streaming={streaming} showToolCalls={false} /> : <WelcomeScreen onPromptClick={onSend} />}
             {thinking && <ThinkingIndicator visible={thinking} />}
-            {interrupted && interruptData && <InterruptBanner data={interruptData} onSupplement={onSupplement} onApprove={onApprove} onReject={onReject} resumePending={resumePending} resumeError={resumePending ? null : error} />}
+            {interrupted && interruptData && <InterruptBanner data={interruptData} onSupplement={onSupplement} onApprove={onApprove} onReject={onReject} onCancel={onCancel} resumePending={resumePending} resumeError={resumePending ? null : error} />}
             <InputBar onSend={onSend} disabled={streaming} queued={pendingQueue.length} queue={pendingQueue} onRemoveQueued={onRemoveQueued} onClearQueue={onClearQueue} onStop={onStop} canStop={streaming} />
           </section>
           <div className={detailsOpen ? "fixed inset-0 z-40 bg-black/30 md:hidden" : "hidden"} onClick={onToggleDetails} aria-hidden="true" />

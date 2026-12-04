@@ -1,12 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { AlertCircle, Send } from "lucide-react";
+import { AlertCircle, Send, X, ChevronDown, ChevronUp } from "lucide-react";
 import { InterruptData } from "@/lib/types";
 
 interface Props {
   data: InterruptData;
   onSubmit: (supplement: string) => void;
+  onCancel: () => void;
   resumePending?: boolean;
   resumeError?: string | null;
 }
@@ -19,8 +20,9 @@ function safeJson(value: unknown): string {
   }
 }
 
-export default function SupplementForm({ data, onSubmit, resumePending = false, resumeError }: Props) {
+export default function SupplementForm({ data, onSubmit, onCancel, resumePending = false, resumeError }: Props) {
   const [text, setText] = useState("");
+  const [collapsed, setCollapsed] = useState(false);
 
   const handleSubmit = () => {
     if (!text.trim() || resumePending) return;
@@ -36,8 +38,15 @@ export default function SupplementForm({ data, onSubmit, resumePending = false, 
           <span className="text-sm font-medium text-amber-800">
             需要补充订单信息
           </span>
+          <button type="button" onClick={() => setCollapsed(!collapsed)} aria-label={collapsed ? "展开补充信息" : "收起补充信息"} aria-expanded={!collapsed} className="ml-auto icon-button">
+            {collapsed ? <ChevronDown size={16} /> : <ChevronUp size={16} />}
+          </button>
+          <button type="button" onClick={onCancel} disabled={resumePending} aria-label="关闭并终止任务" title="关闭并终止任务" className="icon-button disabled:opacity-50">
+            <X size={16} />
+          </button>
         </div>
 
+        {!collapsed && <>
         {data.message && (
           <p className="text-xs text-amber-700 mb-2">{data.message}</p>
         )}
@@ -93,6 +102,7 @@ export default function SupplementForm({ data, onSubmit, resumePending = false, 
             <Send size={14} />
           </button>
         </div>
+        </>}
       </div>
     </div>
   );

@@ -9,6 +9,7 @@ interface Props {
   onSupplement: (text: string) => void;
   onApprove: () => void;
   onReject: () => void;
+  onCancel: () => void;
   resumePending?: boolean;
   resumeError?: string | null;
 }
@@ -18,11 +19,12 @@ export default function InterruptBanner({
   onSupplement,
   onApprove,
   onReject,
+  onCancel,
   resumePending,
   resumeError,
 }: Props) {
   if (data.interrupt_type === "order_info_supplement") {
-    return <SupplementForm data={data} onSubmit={onSupplement} resumePending={resumePending} resumeError={resumeError} />;
+    return <SupplementForm data={data} onSubmit={onSupplement} onCancel={onCancel} resumePending={resumePending} resumeError={resumeError} />;
   }
 
   if (data.interrupt_type === "hitl_approval") {

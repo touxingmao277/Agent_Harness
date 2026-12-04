@@ -474,7 +474,7 @@ export function useChat() {
   }, [abort, streaming]);
 
   const loadThread = useCallback(
-    (id: string, msgs: ChatMessage[]) => {
+    (id: string, msgs: ChatMessage[], state?: { interrupted?: boolean; interrupt_data?: InterruptData | null }) => {
       abort();
       if (queueDispatchTimerRef.current) clearTimeout(queueDispatchTimerRef.current);
       queueDispatchTimerRef.current = null;
@@ -484,10 +484,10 @@ export function useChat() {
       setMessages(msgs);
       setStreaming(false);
       setThinking(false);
-      setInterrupted(false);
+      setInterrupted(Boolean(state?.interrupted));
       setResumePending(false);
       resumePendingRef.current = false;
-      setInterruptData(null);
+      setInterruptData(state?.interrupt_data ?? null);
       setError(null);
       setTodoItems([]);
       setTodoVisible(false);
