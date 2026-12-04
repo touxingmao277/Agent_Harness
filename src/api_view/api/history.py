@@ -52,6 +52,7 @@ async def get_messages(thread_id: str):
                         id=artifact_id,
                         kind=metadata.get("kind", "image"),
                         title=metadata["title"],
+                        file_name=metadata.get("filename", ""),
                         url=f"/api/artifacts/{artifact_id}",
                         download_url=f"/api/artifacts/{artifact_id}?download=1",
                         mime_type=metadata["mime_type"],

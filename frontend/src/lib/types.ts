@@ -63,11 +63,12 @@ export interface SSEPhaseEvent {
 
 export interface Attachment {
   id: string;
-  kind: "image";
+  kind: "image" | "document";
   title: string;
+  fileName?: string;
   url: string;
   downloadUrl: string;
-  mimeType: "image/png" | "image/jpeg" | "image/webp";
+  mimeType: "image/png" | "image/jpeg" | "image/webp" | "text/markdown" | "text/html" | "text/csv" | "application/json" | "text/plain" | "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
   size: number;
 }
 

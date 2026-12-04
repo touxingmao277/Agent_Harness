@@ -123,11 +123,12 @@ async def get_artifact(
     except (ArtifactValidationError, FileNotFoundError):
         raise HTTPException(status_code=404, detail="Artifact not found") from None
 
-    # Never use the original sandbox filename as a response header value.
-    filename = f"{artifact_id}{file_path.suffix.lower()}"
+    original_name = metadata.get("filename")
+    if not isinstance(original_name, str) or Path(original_name).name != original_name or original_name in {".", ".."}:
+        original_name = f"{artifact_id}{file_path.suffix.lower()}"
     return FileResponse(
         path=file_path,
-        filename=filename,
+        filename=original_name,
         media_type=metadata["mime_type"],
         content_disposition_type="attachment" if download else "inline",
     )

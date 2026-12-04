@@ -1,7 +1,10 @@
 """Parameter validation tests for custom tools without external side effects."""
 import json
+import io
 import tempfile
 import unittest
+import zipfile
+import xml.etree.ElementTree as ET
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -297,6 +300,52 @@ class TestCustomToolParameterContract(unittest.TestCase):
                 self.assertNotIn("http://localhost:8000", empty)
                 self.assertIn("filename", unsafe)
                 self.assertEqual(list(Path(temp_dir).rglob("*")), [])
+
+    def test_document_generation_returns_a_downloadable_artifact(self):
+        class FakeSandbox:
+            def execute(self, *_args, **_kwargs):
+                return SimpleNamespace(exit_code=0, output="OK")
+            def write_file(self, path, content):
+                self.path = path
+                self.content = content
+                return "OK"
+
+        with patch.object(document_generator, "get_sandbox", return_value=FakeSandbox()):
+            result = document_generator.generate_document.invoke({
+                "id": "call-document", "type": "tool_call", "args": {
+                    "title": "供应商清单", "content": "| ID | 名称 |", "format": "markdown", "filename": "suppliers",
+                },
+            })
+
+        self.assertIsInstance(result, ToolMessage)
+        self.assertEqual(result.artifact["kind"], "document")
+        self.assertEqual(result.artifact["mime_type"], "text/markdown")
+        self.assertEqual(result.artifact["sandbox_path"], "/workspace/output/suppliers.md")
+
+    def test_excel_table_report_generates_a_valid_workbook_artifact(self):
+        class FakeSandbox:
+            def execute(self, *_args, **_kwargs):
+                return SimpleNamespace(exit_code=0, output="OK")
+            def write_file(self, path, content):
+                self.path, self.content = path, content
+                return "OK"
+
+        sandbox = FakeSandbox()
+        with patch.object(document_generator, "get_sandbox", return_value=sandbox):
+            result = document_generator.generate_table_report.invoke({
+                "id": "call-excel", "type": "tool_call", "args": {
+                    "title": "供应商清单", "headers": '["ID", "名称"]',
+                    "rows": '[[1, "Supplier A"]]', "format": "excel",
+                },
+            })
+
+        self.assertIsInstance(result, ToolMessage)
+        self.assertEqual(result.artifact["mime_type"], "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+        with zipfile.ZipFile(io.BytesIO(sandbox.content)) as workbook:
+            self.assertIn("xl/workbook.xml", workbook.namelist())
+            self.assertIn("xl/worksheets/sheet1.xml", workbook.namelist())
+            ET.fromstring(workbook.read("xl/workbook.xml"))
+            ET.fromstring(workbook.read("xl/worksheets/sheet1.xml"))
 
     def test_table_report_rejects_malformed_rows_and_column_count_mismatch(self):
         with tempfile.TemporaryDirectory() as temp_dir:

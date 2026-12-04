@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { Download, Expand, ImageOff, RotateCcw, X } from "lucide-react";
+import { Download, Expand, FileText, ImageOff, RotateCcw, X } from "lucide-react";
 import { Attachment } from "@/lib/types";
 
 function AttachmentImage({ attachment, enlarged = false, failed, onError }: { attachment: Attachment; enlarged?: boolean; failed: boolean; onError: () => void }) {
@@ -41,10 +41,20 @@ export default function AttachmentGallery({ attachments }: { attachments: Attach
   }, [selected]);
   if (!attachments.length) return null;
   return (
-    <section aria-label="图片附件" className="mt-3">
+    <section aria-label="附件" className="mt-3">
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {attachments.map((attachment) => (
           <figure key={attachment.id} className="min-w-0">
+            {attachment.kind === "document" ? (
+              <div className="flex min-h-20 items-center gap-3 rounded-md border border-[var(--hairline)] bg-[var(--surface)] px-3 py-2">
+                <FileText size={22} className="shrink-0 text-[var(--info)]" aria-hidden="true" />
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-sm font-medium text-[var(--ink)]" title={attachment.title}>{attachment.title}</div>
+                  <div className="truncate text-xs text-[var(--muted)]" title={attachment.fileName}>{attachment.fileName ?? attachment.title}</div>
+                </div>
+                <a href={attachment.downloadUrl} download={attachment.fileName || undefined} title={`下载 ${attachment.title}`} aria-label={`下载 ${attachment.title}`} className="icon-button shrink-0"><Download size={16} aria-hidden="true" /></a>
+              </div>
+            ) : <>
             <button type="button" onClick={() => setSelected(attachment)} title={`放大查看 ${attachment.title}`} aria-label={`放大查看 ${attachment.title}`}
               className="group relative block aspect-video w-full overflow-hidden rounded-lg bg-gray-50 ring-1 ring-gray-200 hover:ring-blue-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500">
               <AttachmentImage key={`${attachment.url}-${retryCounts[attachment.id] ?? 0}`} attachment={attachment} failed={failedIds.includes(attachment.id)} onError={() => setFailedIds((prev) => prev.includes(attachment.id) ? prev : [...prev, attachment.id])} />
@@ -53,8 +63,9 @@ export default function AttachmentGallery({ attachments }: { attachments: Attach
             {failedIds.includes(attachment.id) && <button type="button" onClick={() => { setFailedIds((prev) => prev.filter((id) => id !== attachment.id)); setRetryCounts((prev) => ({ ...prev, [attachment.id]: (prev[attachment.id] ?? 0) + 1 })); }} className="mt-2 inline-flex min-h-10 items-center gap-1 rounded-md border border-[var(--hairline)] px-3 text-xs text-[var(--body)]"><RotateCcw size={14} aria-hidden="true" />重试加载 {attachment.title}</button>}
             <figcaption className="mt-2 flex items-center gap-2 text-xs">
               <span className="min-w-0 flex-1 truncate text-gray-600" title={attachment.title}>{attachment.title}</span>
-              <a href={attachment.downloadUrl} download title={`下载 ${attachment.title}`} aria-label={`下载 ${attachment.title}`} className="rounded p-1 text-gray-500 hover:bg-gray-100 hover:text-blue-600 focus-visible:outline-2 focus-visible:outline-blue-500"><Download size={15} aria-hidden="true" /></a>
+              <a href={attachment.downloadUrl} download={attachment.fileName || undefined} title={`下载 ${attachment.title}`} aria-label={`下载 ${attachment.title}`} className="rounded p-1 text-gray-500 hover:bg-gray-100 hover:text-blue-600 focus-visible:outline-2 focus-visible:outline-blue-500"><Download size={15} aria-hidden="true" /></a>
             </figcaption>
+            </>}
           </figure>
         ))}
       </div>

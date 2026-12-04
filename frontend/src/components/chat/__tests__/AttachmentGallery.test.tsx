@@ -30,4 +30,13 @@ describe("AttachmentGallery", () => {
     fireEvent.click(screen.getByRole("button", { name: "关闭图片预览" }));
     expect(close).toHaveBeenCalled();
   });
+
+  it("renders document attachments as downloadable file cards", () => {
+    render(<AttachmentGallery attachments={[{
+      id: "doc-1", kind: "document", title: "供应商清单", fileName: "供应商清单.md",
+      url: "/api/doc-1", downloadUrl: "/api/doc-1?download=1", mimeType: "text/markdown", size: 10,
+    }]} />);
+    expect(screen.getByText("供应商清单.md")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "下载 供应商清单" })).toHaveAttribute("download", "供应商清单.md");
+  });
 });

@@ -150,6 +150,23 @@ class _DuplicateArtifactAgent:
         yield (), "values", {"phase": "result", "final_answer": "完成"}
 
 
+class _DocumentArtifactAgent:
+    async def astream(self, **_kwargs):
+        yield (), "messages", (ToolMessage(
+            content="文件已生成",
+            tool_call_id="call-document",
+            name="generate_document",
+            artifact={
+                "kind": "document",
+                "sandbox_path": "/workspace/output/supplier-list.md",
+                "title": "供应商清单",
+                "filename": "supplier-list.md",
+                "mime_type": "text/markdown",
+            },
+        ), {})
+        yield (), "values", {"phase": "result", "final_answer": "报告已生成。"}
+
+
 class _SkillOperationAgent:
     async def astream(self, **_kwargs):
         running = {
@@ -227,18 +244,35 @@ class _FakeArtifactService:
     async def publish_sandbox_file(self, **kwargs):
         self.publish_count += 1
         artifact_id = str(uuid4())
+        is_document = kwargs.get("declared_kind") == "document"
         return Attachment(
             id=artifact_id,
-            kind="image",
+            kind="document" if is_document else "image",
             title=kwargs["title"],
+            file_name="supplier-list.md" if is_document else "chart.png",
             url=f"/api/artifacts/{artifact_id}",
             download_url=f"/api/artifacts/{artifact_id}?download=1",
-            mime_type="image/png",
+            mime_type="text/markdown" if is_document else "image/png",
             size=12,
         )
 
 
 class TestStructuredChatStream(unittest.IsolatedAsyncioTestCase):
+    async def test_document_tool_output_is_published_as_a_download_attachment(self):
+        loader = _FakeLoader()
+        loader.agent = _DocumentArtifactAgent()
+        service = _FakeArtifactService()
+        with (
+            patch("src.api_view.api.chat.agent_loader", loader),
+            patch("src.api_view.api.chat.create_artifact_service", return_value=service),
+        ):
+            events = [_decode_sse(event) async for event in stream_chat_response("生成供应商清单", "document-attachment")]
+        artifact = next(event["data"]["attachment"] for event in events if event["event"] == "artifact")
+        self.assertEqual(artifact["kind"], "document")
+        self.assertEqual(artifact["fileName"], "supplier-list.md")
+        final = next(event["data"] for event in events if event["event"] == "final_message")
+        self.assertEqual(final["attachments"][0]["mimeType"], "text/markdown")
+
     async def test_duplicate_chart_artifacts_are_published_once(self):
         loader = _FakeLoader()
         loader.agent = _DuplicateArtifactAgent()

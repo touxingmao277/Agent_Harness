@@ -34,14 +34,21 @@ class TestArtifactModelContract(unittest.TestCase):
         self.assertEqual(attachment.kind, "image")
         self.assertEqual(attachment.mime_type, "image/png")
 
+    def test_attachment_accepts_a_document_reference(self):
+        attachment = Attachment(**attachment_payload(
+            kind="document", title="供应商清单", file_name="供应商清单.md", mime_type="text/markdown",
+        ))
+        self.assertEqual(attachment.kind, "document")
+        self.assertEqual(attachment.to_api_dict()["fileName"], "供应商清单.md")
+
     def test_attachment_rejects_invalid_public_fields(self):
         invalid_payloads = [
             attachment_payload(id="not-a-uuid"),
-            attachment_payload(kind="document"),
+            attachment_payload(kind="document", mime_type="image/png"),
             attachment_payload(title=""),
             attachment_payload(url="/workspace/charts/stock.png"),
             attachment_payload(download_url="/api/artifacts/not-the-id?download=1"),
-            attachment_payload(mime_type="text/plain"),
+            attachment_payload(mime_type="application/octet-stream"),
             attachment_payload(size=-1),
         ]
 
@@ -202,6 +209,37 @@ class TestArtifactPublishing(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(metadata["mime_type"], "image/png")
         self.assertEqual(metadata["size"], len(payload))
         self.assertTrue((Path(self.temp_dir.name) / metadata["storage_name"]).is_file())
+
+    async def test_publish_markdown_document_creates_a_downloadable_reference(self):
+        payload = "# 供应商清单\n".encode("utf-8")
+        attachment = await self.service.publish_sandbox_file(
+            sandbox=_FakeSandbox({"/workspace/output/suppliers.md": payload}),
+            sandbox_path="/workspace/output/suppliers.md",
+            thread_id="thread-1",
+            message_id=str(uuid4()),
+            title="供应商清单",
+            declared_kind="document",
+        )
+
+        self.assertEqual(attachment.kind, "document")
+        self.assertEqual(attachment.mime_type, "text/markdown")
+        self.assertEqual(attachment.file_name, "suppliers.md")
+        self.assertTrue((Path(self.temp_dir.name) / self.repository.saved[0]["storage_name"]).is_file())
+
+    async def test_publish_local_document_is_limited_to_the_download_directory(self):
+        with TemporaryDirectory() as source_dir:
+            source = Path(source_dir) / "report.md"
+            source.write_text("# report", encoding="utf-8")
+            with patch.object(self.service, "ALLOWED_LOCAL_ROOT", Path(source_dir)):
+                attachment = await self.service.publish_local_file(
+                    local_path=str(source), thread_id="thread-1", message_id=str(uuid4()), title="Report",
+                )
+                self.assertEqual(attachment.kind, "document")
+                with self.assertRaises(ArtifactValidationError):
+                    await self.service.publish_local_file(
+                        local_path=str(Path(source_dir).parent / "outside.md"),
+                        thread_id="thread-1", message_id=str(uuid4()), title="Outside",
+                    )
 
     async def test_publish_rejects_unsafe_paths_before_reading_the_sandbox(self):
         sandbox = _FakeSandbox({"/etc/passwd": b"root:x"})

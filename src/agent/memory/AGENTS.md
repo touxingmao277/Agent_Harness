@@ -28,6 +28,7 @@
 ### 自定义工具
 
 - `generate_chart`: 生成可视化图表（26种类型）
+- `generate_document` / `generate_table_report`: 生成 Markdown、CSV、Excel 等文件，并自动作为本轮附件提供下载
 - `web_search`: 网络搜索
 - `request_order_info`: 向用户请求订单补充信息
 

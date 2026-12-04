@@ -26,8 +26,15 @@ class ArtifactService:
         ".jpg": "image/jpeg",
         ".jpeg": "image/jpeg",
         ".webp": "image/webp",
+        ".md": "text/markdown",
+        ".html": "text/html",
+        ".csv": "text/csv",
+        ".json": "application/json",
+        ".txt": "text/plain",
+        ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     }
     DEFAULT_MAX_BYTES = 10 * 1024 * 1024
+    ALLOWED_LOCAL_ROOT = Path(__file__).resolve().parents[2] / "download"
 
     def __init__(self, *, storage_dir: Path, metadata_repository: Any, max_bytes: int = DEFAULT_MAX_BYTES):
         self.storage_dir = Path(storage_dir)
@@ -45,8 +52,8 @@ class ArtifactService:
         declared_kind: str = "image",
     ) -> Attachment:
         """Copy a validated image from the current sandbox to persistent storage."""
-        if declared_kind != "image":
-            raise ArtifactValidationError("Only image artifacts are supported")
+        if declared_kind not in {"image", "document"}:
+            raise ArtifactValidationError("Unsupported artifact kind")
 
         source_path, mime_type = self._validate_sandbox_path(sandbox_path)
         try:
@@ -59,41 +66,99 @@ class ArtifactService:
             raise ArtifactValidationError("Sandbox artifact is empty")
         if len(data) > self.max_bytes:
             raise ArtifactValidationError("Sandbox artifact exceeds the size limit")
-        if not self._matches_mime_signature(data, mime_type):
+        is_image = mime_type.startswith("image/")
+        if (declared_kind == "image") != is_image:
+            raise ArtifactValidationError("Artifact kind does not match its file type")
+        if is_image and not self._matches_mime_signature(data, mime_type):
             raise ArtifactValidationError("Sandbox artifact bytes do not match its image type")
 
+        return await self._persist_artifact(
+            data=data,
+            filename=source_path.name,
+            mime_type=mime_type,
+            declared_kind=declared_kind,
+            thread_id=thread_id,
+            message_id=message_id,
+            title=title,
+        )
+
+    async def publish_local_file(
+        self,
+        *,
+        local_path: str,
+        thread_id: str,
+        message_id: str,
+        title: str,
+        declared_kind: str = "document",
+    ) -> Attachment:
+        """Publish a document from the fixed local document fallback directory."""
+        if declared_kind != "document":
+            raise ArtifactValidationError("Only local document artifacts are supported")
+        try:
+            source = Path(local_path).resolve(strict=True)
+            source.relative_to(self.ALLOWED_LOCAL_ROOT.resolve())
+        except (OSError, RuntimeError, ValueError) as exc:
+            raise ArtifactValidationError("Local document path is outside the allowed output directory") from exc
+        if not source.is_file():
+            raise ArtifactValidationError("Local document path is not a file")
+        mime_type = self.EXTENSION_TO_MIME.get(source.suffix.lower())
+        if not mime_type or mime_type.startswith("image/"):
+            raise ArtifactValidationError("Unsupported local document type")
+        data = source.read_bytes()
+        if not data or len(data) > self.max_bytes:
+            raise ArtifactValidationError("Local document is empty or exceeds the size limit")
+        return await self._persist_artifact(
+            data=data,
+            filename=source.name,
+            mime_type=mime_type,
+            declared_kind="document",
+            thread_id=thread_id,
+            message_id=message_id,
+            title=title,
+        )
+
+    async def _persist_artifact(
+        self,
+        *,
+        data: bytes,
+        filename: str,
+        mime_type: str,
+        declared_kind: str,
+        thread_id: str,
+        message_id: str,
+        title: str,
+    ) -> Attachment:
         artifact_id = str(uuid4())
-        extension = self._extension_for_mime(mime_type)
-        storage_name = f"{artifact_id}{extension}"
+        safe_filename = self._safe_filename(filename)
+        storage_name = f"{artifact_id}{self._extension_for_mime(mime_type)}"
         target_path = self.storage_dir / storage_name
         temp_path = self.storage_dir / f".{artifact_id}.tmp"
         self.storage_dir.mkdir(parents=True, exist_ok=True)
-
         try:
             temp_path.write_bytes(data)
             temp_path.replace(target_path)
-            metadata = {
+            await self.metadata_repository.save_artifact_metadata({
                 "_id": artifact_id,
                 "thread_id": thread_id,
                 "message_id": message_id,
-                "kind": "image",
+                "kind": declared_kind,
                 "title": title.strip(),
+                "filename": safe_filename,
                 "storage_name": storage_name,
                 "mime_type": mime_type,
                 "size": len(data),
                 "sha256": hashlib.sha256(data).hexdigest(),
-                "source": {"tool": "generate_chart"},
-            }
-            await self.metadata_repository.save_artifact_metadata(metadata)
+                "source": {"tool": "generate_chart" if declared_kind == "image" else "generate_document"},
+            })
         except Exception:
             temp_path.unlink(missing_ok=True)
             target_path.unlink(missing_ok=True)
             raise
-
         return Attachment(
             id=artifact_id,
-            kind="image",
+            kind=declared_kind,
             title=title,
+            file_name=safe_filename,
             url=f"/api/artifacts/{artifact_id}",
             download_url=f"/api/artifacts/{artifact_id}?download=1",
             mime_type=mime_type,
@@ -151,6 +216,14 @@ class ArtifactService:
         if not mime_type:
             raise ArtifactValidationError("Unsupported artifact file type")
         return path, mime_type
+
+    @staticmethod
+    def _safe_filename(filename: str) -> str:
+        cleaned = Path(filename).name
+        cleaned = "".join(char for char in cleaned if ord(char) >= 32 and ord(char) != 127)
+        if not cleaned or cleaned in {".", ".."}:
+            raise ArtifactValidationError("Artifact filename is invalid")
+        return cleaned[:180]
 
     @staticmethod
     def _matches_mime_signature(data: bytes, mime_type: str) -> bool:

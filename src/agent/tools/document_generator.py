@@ -17,9 +17,12 @@ import os
 import json
 import csv
 import io
+import re
+import zipfile
 from pathlib import Path
 from pathlib import PureWindowsPath
 from datetime import datetime
+from xml.sax.saxutils import escape
 from langchain_core.tools import tool
 
 from ..log_utils import agent_logger
@@ -31,13 +34,13 @@ SANDBOX_OUTPUT_DIR = "/workspace/output"
 LOCAL_DOWNLOAD_DIR = Path(__file__).parent.parent.parent / "download"
 
 
-@tool
+@tool(response_format="content_and_artifact")
 def generate_document(
     title: str,
     content: str,
     format: str = "markdown",
     filename: str = "",
-) -> str:
+) -> tuple[str, dict | None]:
     """生成结构化文档文件（Markdown/HTML/CSV/JSON/纯文本）。
 
     将分析结果、报告、数据表格等输出为可下载的文件。
@@ -54,12 +57,12 @@ def generate_document(
         filename: 文件名（不含扩展名，默认自动生成）
 
     Returns:
-        文件路径和下载链接
+        Generated file result and a structured artifact reference for automatic chat attachment.
     """
     if not isinstance(title, str) or not title.strip():
-        return "Error: title must not be empty"
+        return "Error: title must not be empty", None
     if not isinstance(content, str) or not content.strip():
-        return "Error: content must not be empty"
+        return "Error: content must not be empty", None
     if filename and (
         filename in {".", ".."}
         or "/" in filename
@@ -67,7 +70,7 @@ def generate_document(
         or PureWindowsPath(filename).name != filename
         or any(ord(char) < 32 for char in filename)
     ):
-        return "Error: filename must be a simple file name without path components"
+        return "Error: filename must be a simple file name without path components", None
 
     # 生成文件名
     if not filename:
@@ -84,28 +87,30 @@ def generate_document(
             return _generate_html(title, content, filename)
         elif format == "csv":
             return _generate_csv(title, content, filename)
+        elif format in ("excel", "xlsx"):
+            return "Excel 格式请通过 generate_table_report(format='excel') 生成。", None
         elif format == "json":
             return _generate_json(title, content, filename)
         elif format == "text" or format == "txt":
             return _generate_text(title, content, filename)
         else:
-            return f"不支持的格式: {format}。支持: markdown, html, csv, json, text"
+            return f"不支持的格式: {format}。支持: markdown, html, csv, json, text", None
     except Exception as e:
         agent_logger.error(f"Document generation error: {e}")
-        return f"文档生成失败: {str(e)}"
+        return f"文档生成失败: {str(e)}", None
 
 
-def _generate_markdown(title: str, content: str, filename: str) -> str:
+def _generate_markdown(title: str, content: str, filename: str) -> tuple[str, dict | None]:
     """生成 Markdown 文档（优先写入沙箱）"""
     md_content = f"# {title}\n\n"
     md_content += f"*生成时间: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}*\n\n"
     md_content += "---\n\n"
     md_content += content
 
-    return _write_to_sandbox_or_local(f"{filename}.md", md_content, title, "Markdown")
+    return _write_to_sandbox_or_local(f"{filename}.md", md_content, title, "Markdown", "text/markdown")
 
 
-def _generate_html(title: str, content: str, filename: str) -> str:
+def _generate_html(title: str, content: str, filename: str) -> tuple[str, dict | None]:
     """生成 HTML 文档（完整页面，含样式）"""
     html = f"""<!DOCTYPE html>
 <html lang="zh-CN">
@@ -169,10 +174,10 @@ def _generate_html(title: str, content: str, filename: str) -> str:
 </body>
 </html>"""
 
-    return _write_to_sandbox_or_local(f"{filename}.html", html, title, "HTML")
+    return _write_to_sandbox_or_local(f"{filename}.html", html, title, "HTML", "text/html")
 
 
-def _generate_csv(title: str, content: str, filename: str) -> str:
+def _generate_csv(title: str, content: str, filename: str) -> tuple[str, dict | None]:
     """生成 CSV 文件（优先写入沙箱）"""
     # 构建 CSV 内容
     csv_content = ""
@@ -189,10 +194,10 @@ def _generate_csv(title: str, content: str, filename: str) -> str:
     except (json.JSONDecodeError, AttributeError):
         csv_content = f"# {title}\n" + content
 
-    return _write_to_sandbox_or_local(f"{filename}.csv", csv_content, title, "CSV")
+    return _write_to_sandbox_or_local(f"{filename}.csv", csv_content, title, "CSV", "text/csv")
 
 
-def _generate_json(title: str, content: str, filename: str) -> str:
+def _generate_json(title: str, content: str, filename: str) -> tuple[str, dict | None]:
     """生成 JSON 文件（优先写入沙箱）"""
     try:
         data = json.loads(content)
@@ -206,10 +211,10 @@ def _generate_json(title: str, content: str, filename: str) -> str:
     }
     json_content = json.dumps(wrapper, ensure_ascii=False, indent=2)
 
-    return _write_to_sandbox_or_local(f"{filename}.json", json_content, title, "JSON")
+    return _write_to_sandbox_or_local(f"{filename}.json", json_content, title, "JSON", "application/json")
 
 
-def _generate_text(title: str, content: str, filename: str) -> str:
+def _generate_text(title: str, content: str, filename: str) -> tuple[str, dict | None]:
     """生成纯文本文件（优先写入沙箱）"""
     text = f"{'=' * 60}\n"
     text += f"  {title}\n"
@@ -218,10 +223,12 @@ def _generate_text(title: str, content: str, filename: str) -> str:
     text += f"{'=' * 60}\n\n"
     text += content
 
-    return _write_to_sandbox_or_local(f"{filename}.txt", text, title, "纯文本")
+    return _write_to_sandbox_or_local(f"{filename}.txt", text, title, "纯文本", "text/plain")
 
 
-def _write_to_sandbox_or_local(filename: str, content: str, title: str, format_name: str) -> str:
+def _write_to_sandbox_or_local(
+    filename: str, content: str | bytes, title: str, format_name: str, mime_type: str
+) -> tuple[str, dict | None]:
     """核心写入逻辑：优先写入沙箱，回退到本地"""
     sandbox = get_sandbox()
 
@@ -231,7 +238,7 @@ def _write_to_sandbox_or_local(filename: str, content: str, title: str, format_n
             sandbox_path = f"{SANDBOX_OUTPUT_DIR}/{filename}"
             sandbox.execute(f"mkdir -p {SANDBOX_OUTPUT_DIR}")
             sandbox.write_file(sandbox_path, content)
-            file_size = len(content.encode("utf-8"))
+            file_size = len(content.encode("utf-8")) if isinstance(content, str) else len(content)
 
             agent_logger.info(f"Document generated in sandbox: {sandbox_path} ({file_size} bytes)")
             return (
@@ -241,8 +248,14 @@ def _write_to_sandbox_or_local(filename: str, content: str, title: str, format_n
                 f"文件大小: {file_size / 1024:.1f} KB\n"
                 f"沙箱路径: {sandbox_path}\n"
                 f"\n"
-                f"💡 如需下载到本地，请使用 download_sandbox_file 工具，"
-                f"传入沙箱路径: {sandbox_path}"
+                f"附件已添加到本轮对话，可直接下载。",
+                {
+                    "kind": "document",
+                    "sandbox_path": sandbox_path,
+                    "title": title,
+                    "filename": filename,
+                    "mime_type": mime_type,
+                },
             )
         except Exception as e:
             agent_logger.warning(f"Sandbox write failed ({e}), falling back to local")
@@ -250,7 +263,10 @@ def _write_to_sandbox_or_local(filename: str, content: str, title: str, format_n
     # 回退：写入本地
     LOCAL_DOWNLOAD_DIR.mkdir(parents=True, exist_ok=True)
     file_path = LOCAL_DOWNLOAD_DIR / filename
-    file_path.write_text(content, encoding="utf-8")
+    if isinstance(content, bytes):
+        file_path.write_bytes(content)
+    else:
+        file_path.write_text(content, encoding="utf-8")
     file_size = file_path.stat().st_size
     download_url = f"http://localhost:8000/api/download/{file_path.name}"
 
@@ -261,17 +277,24 @@ def _write_to_sandbox_or_local(filename: str, content: str, title: str, format_n
         f"格式: {format_name}\n"
         f"文件大小: {file_size / 1024:.1f} KB\n"
         f"下载链接: {download_url}\n"
-        f"本地路径: {file_path}"
+        f"本地路径: {file_path}",
+        {
+            "kind": "document",
+            "local_path": str(file_path),
+            "title": title,
+            "filename": filename,
+            "mime_type": mime_type,
+        },
     )
 
 
-@tool
+@tool(response_format="content_and_artifact")
 def generate_table_report(
     title: str,
     headers: str,
     rows: str,
     format: str = "markdown",
-) -> str:
+) -> tuple[str, dict | None]:
     """生成表格报告（支持 Markdown / HTML / CSV 格式）。
 
     专门用于将结构化数据（如供应商列表、零部件清单、订单明细）
@@ -284,25 +307,25 @@ def generate_table_report(
         format: 输出格式（markdown/html/csv），默认 markdown
 
     Returns:
-        文件路径和下载链接
+        Generated file result and a structured artifact reference for automatic chat attachment.
     """
     if not isinstance(title, str) or not title.strip():
-        return "Error: title must not be empty"
+        return "Error: title must not be empty", None
     try:
         header_list = json.loads(headers) if isinstance(headers, str) else headers
         row_list = json.loads(rows) if isinstance(rows, str) else rows
     except json.JSONDecodeError as e:
-        return f"数据格式错误: {e}。headers 和 rows 必须是有效的 JSON 数组。"
+        return f"数据格式错误: {e}。headers 和 rows 必须是有效的 JSON 数组。", None
 
     if not isinstance(header_list, list) or not isinstance(row_list, list):
-        return "Error: headers must be an array and rows must be a two-dimensional array"
+        return "Error: headers must be an array and rows must be a two-dimensional array", None
     if not header_list or any(not isinstance(header, (str, int, float)) for header in header_list):
-        return "Error: headers must contain at least one scalar column name"
+        return "Error: headers must contain at least one scalar column name", None
     if any(
         not isinstance(row, list) or len(row) != len(header_list)
         for row in row_list
     ):
-        return "Error: every row must match the header column count"
+        return "Error: every row must match the header column count", None
 
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     safe_title = "".join(c if c.isalnum() or c in "-_" else "_" for c in title[:30])
@@ -312,22 +335,59 @@ def generate_table_report(
 
     if format in ("markdown", "md"):
         content = _build_md_table(header_list, row_list)
-        return generate_document.invoke({
-            "title": title, "content": content, "format": "markdown", "filename": base_name
-        })
+        return _generate_markdown(title, content, base_name)
     elif format == "html":
         content = _build_html_table(header_list, row_list)
-        return generate_document.invoke({
-            "title": title, "content": content, "format": "html", "filename": base_name
-        })
+        return _generate_html(title, content, base_name)
     elif format == "csv":
         data = [dict(zip(header_list, row)) for row in row_list]
         content = json.dumps(data, ensure_ascii=False)
-        return generate_document.invoke({
-            "title": title, "content": content, "format": "csv", "filename": base_name
-        })
+        return _generate_csv(title, content, base_name)
+    elif format in ("excel", "xlsx"):
+        filename = f"{base_name}.xlsx"
+        content = _build_xlsx(header_list, row_list, title)
+        return _write_to_sandbox_or_local(
+            filename, content, title, "Excel", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        )
     else:
-        return f"不支持的格式: {format}。支持: markdown, html, csv"
+        return f"不支持的格式: {format}。支持: markdown, html, csv, excel", None
+
+
+def _build_xlsx(headers: list, rows: list, title: str) -> bytes:
+    """Build a minimal standards-compliant XLSX workbook without optional packages."""
+    values = [headers, *rows]
+    sheet_rows = []
+    for row_index, row in enumerate(values, start=1):
+        cells = []
+        for column_index, value in enumerate(row, start=1):
+            column = ""
+            index = column_index
+            while index:
+                index, remainder = divmod(index - 1, 26)
+                column = chr(65 + remainder) + column
+            cell_ref = f"{column}{row_index}"
+            if isinstance(value, bool):
+                cells.append(f'<c r="{cell_ref}" t="b"><v>{int(value)}</v></c>')
+            elif isinstance(value, (int, float)):
+                cells.append(f'<c r="{cell_ref}"><v>{value}</v></c>')
+            else:
+                text = escape(str(value))
+                cells.append(f'<c r="{cell_ref}" t="inlineStr"><is><t xml:space="preserve">{text}</t></is></c>')
+        sheet_rows.append(f'<row r="{row_index}">{"".join(cells)}</row>')
+
+    safe_sheet_name = re.sub(r"[\\/*?:\[\]]", "_", title).strip("'")[:31] or "Report"
+    files = {
+        "[Content_Types].xml": '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>',
+        "_rels/.rels": '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>',
+        "xl/workbook.xml": f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="{escape(safe_sheet_name)}" sheetId="1" r:id="rId1"/></sheets></workbook>',
+        "xl/_rels/workbook.xml.rels": '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>',
+        "xl/worksheets/sheet1.xml": f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>{"".join(sheet_rows)}</sheetData></worksheet>',
+    }
+    output = io.BytesIO()
+    with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_DEFLATED) as workbook:
+        for path, content in files.items():
+            workbook.writestr(path, content)
+    return output.getvalue()
 
 
 def _build_md_table(headers: list, rows: list) -> str:

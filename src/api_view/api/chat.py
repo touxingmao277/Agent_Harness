@@ -569,23 +569,33 @@ async def stream_chat_response(
                         )
                         if web_evidence and append_unique_structured(web_evidence_buffer, web_evidence):
                             yield sse_event("web_evidence", {"evidence": web_evidence})
-                    if isinstance(artifact, dict) and artifact.get("kind") == "image":
+                    if isinstance(artifact, dict) and artifact.get("kind") in {"image", "document"}:
                         try:
-                            if artifact["sandbox_path"] not in published_chart_paths:
-                                attachment = await artifact_service.publish_sandbox_file(
-                                    sandbox=get_sandbox(),
-                                    sandbox_path=artifact["sandbox_path"],
-                                    thread_id=thread_id,
-                                    message_id=message_id,
-                                    title=artifact["title"],
-                                    declared_kind=artifact["kind"],
-                                )
-                                published_chart_paths.add(artifact["sandbox_path"])
+                            artifact_path = artifact.get("sandbox_path") or artifact.get("local_path")
+                            if artifact_path and artifact_path not in published_chart_paths:
+                                if artifact.get("sandbox_path"):
+                                    attachment = await artifact_service.publish_sandbox_file(
+                                        sandbox=get_sandbox(),
+                                        sandbox_path=artifact["sandbox_path"],
+                                        thread_id=thread_id,
+                                        message_id=message_id,
+                                        title=artifact["title"],
+                                        declared_kind=artifact["kind"],
+                                    )
+                                else:
+                                    attachment = await artifact_service.publish_local_file(
+                                        local_path=artifact["local_path"],
+                                        thread_id=thread_id,
+                                        message_id=message_id,
+                                        title=artifact["title"],
+                                        declared_kind=artifact["kind"],
+                                    )
+                                published_chart_paths.add(artifact_path)
                                 attachments.append(attachment.to_api_dict())
                                 artifact_ids.append(attachment.id)
                                 yield sse_event("artifact", {"attachment": attachment.to_api_dict()})
                         except Exception:
-                            tool_content = "图表生成成功，但附件发布失败。"
+                            tool_content = "文件已生成，但附件发布失败。"
                             web_logger.warning("artifact_publication_failed")
                     # 更新 buffer 中对应工具的状态
                     for tc in tool_calls_buffer:

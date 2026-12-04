@@ -61,11 +61,16 @@ class Attachment(BaseModel):
     """A browser-safe reference to a persisted artifact."""
 
     id: str
-    kind: Literal["image"]
+    kind: Literal["image", "document"]
     title: str = Field(min_length=1, max_length=120)
+    file_name: str = Field(default="", max_length=180)
     url: str
     download_url: str
-    mime_type: Literal["image/png", "image/jpeg", "image/webp"]
+    mime_type: Literal[
+        "image/png", "image/jpeg", "image/webp",
+        "text/markdown", "text/html", "text/csv", "application/json", "text/plain",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    ]
     size: int = Field(ge=0)
 
     @field_validator("id")
@@ -86,6 +91,11 @@ class Attachment(BaseModel):
 
     @model_validator(mode="after")
     def validate_urls(self):
+        is_image_mime = self.mime_type.startswith("image/")
+        if (self.kind == "image") != is_image_mime:
+            raise ValueError("kind must match the artifact MIME type")
+        if self.file_name and ("/" in self.file_name or "\\" in self.file_name or self.file_name in {".", ".."}):
+            raise ValueError("file_name must be a simple file name")
         expected_url = f"/api/artifacts/{self.id}"
         if self.url != expected_url:
             raise ValueError("url must reference this artifact")
@@ -99,6 +109,7 @@ class Attachment(BaseModel):
             "id": self.id,
             "kind": self.kind,
             "title": self.title,
+            "fileName": self.file_name,
             "url": self.url,
             "downloadUrl": self.download_url,
             "mimeType": self.mime_type,
