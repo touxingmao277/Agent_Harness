@@ -64,7 +64,7 @@ class TestWebCapabilityConfig(unittest.TestCase):
         self.assertEqual(settings.local_skill_timeout_seconds, 60)
         self.assertEqual(settings.local_skill_max_output_bytes, 200_000)
         self.assertEqual(settings.bocha_api_key, "test-bocha-key")
-        self.assertEqual(settings.search_timeout_seconds, 30)
+        self.assertEqual(settings.search_timeout_seconds, 60)
         self.assertEqual(settings.search_max_results, 10)
         self.assertEqual(settings.official_domains, ("deepseek.com", "api-docs.deepseek.com"))
 

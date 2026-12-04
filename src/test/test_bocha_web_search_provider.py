@@ -73,7 +73,7 @@ class TestBochaWebSearchProvider(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(source.title, "DeepSeek API Docs")
         self.assertEqual(source.url, "https://api-docs.deepseek.com/pricing")
         self.assertEqual(source.snippet, "Official documentation")
-        self.assertIsNone(source.published_at)
+        self.assertEqual(source.published_at.isoformat(), "2026-10-01T00:00:00+00:00")
         self.assertEqual(source.last_crawled_at.isoformat(), "2026-11-11T00:00:00+00:00")
         self.assertEqual(len(transport.requests), 1)
         self.assertEqual(transport.requests[0].url, httpx.URL("https://api.bochaai.com/v1/web-search"))

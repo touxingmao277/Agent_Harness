@@ -167,6 +167,21 @@ class _DocumentArtifactAgent:
         yield (), "values", {"phase": "result", "final_answer": "报告已生成。"}
 
 
+class _LegacyUnverifiedAnswerAgent:
+    async def astream(self, **_kwargs):
+        yield (), "messages", (ToolMessage(
+            content="网页检索证据未获得可验证来源。",
+            tool_call_id="call-legacy",
+            name="web_search",
+            artifact={"web_evidence": {
+                "query": "摩托车刹车片", "searched_at": "2026-01-01T00:00:00+00:00",
+                "provider": "legacy_dashscope", "status": "unavailable", "sources": [],
+                "limitations": ["legacy_unstructured_response"],
+            }},
+        ), {})
+        yield (), "values", {"phase": "result", "final_answer": "摩擦系数为0.45，寿命约2万公里。"}
+
+
 class _SkillOperationAgent:
     async def astream(self, **_kwargs):
         running = {
@@ -258,6 +273,15 @@ class _FakeArtifactService:
 
 
 class TestStructuredChatStream(unittest.IsolatedAsyncioTestCase):
+    async def test_legacy_unverified_answer_is_preserved_with_warning(self):
+        loader = _FakeLoader()
+        loader.agent = _LegacyUnverifiedAnswerAgent()
+        with patch("src.api_view.api.chat.agent_loader", loader):
+            events = [_decode_sse(event) async for event in stream_chat_response("搜索资料", "legacy-unverified")]
+        final = next(event["data"]["content"] for event in events if event["event"] == "final_message")
+        self.assertIn("摩擦系数为0.45", final)
+        self.assertIn("未验证的 legacy 模型摘要", final)
+
     async def test_document_tool_output_is_published_as_a_download_attachment(self):
         loader = _FakeLoader()
         loader.agent = _DocumentArtifactAgent()

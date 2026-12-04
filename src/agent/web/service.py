@@ -17,7 +17,9 @@ def build_default_provider_registry(settings: WebCapabilitySettings) -> Provider
 
     return ProviderRegistry(
         search_providers={
-            "legacy_dashscope": LegacyDashScopeSearchProvider(),
+            "legacy_dashscope": LegacyDashScopeSearchProvider(
+                timeout_seconds=settings.search_timeout_seconds,
+            ),
             "bocha_web_search": BochaWebSearchProvider(
                 api_key=settings.bocha_api_key,
                 timeout_seconds=settings.search_timeout_seconds,

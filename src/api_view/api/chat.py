@@ -84,6 +84,24 @@ def sanitize_final_answer(value: object) -> str:
     return text
 
 
+def sanitize_unverified_web_answer(value: str, evidence: list[dict]) -> str:
+    """Withhold factual prose when legacy search produced no citable sources."""
+    if not isinstance(value, str) or not evidence:
+        return value
+    unavailable = any(
+        item.get("provider") == "legacy_dashscope"
+        and not item.get("sources")
+        for item in evidence
+        if isinstance(item, dict)
+    )
+    if unavailable:
+        warning = "以下内容来自未验证的 legacy 模型摘要，仅供线索，不能视为已核实事实。\n\n"
+        if value.startswith(warning):
+            return value
+        return warning + value
+    return value
+
+
 def _approval_event(value: dict) -> dict:
     """Translate one HITL action into a reviewable order summary."""
     actions = value.get("action_requests")
@@ -657,6 +675,7 @@ async def stream_chat_response(
         # ===== 流正常结束 =====
         has_terminal_answer = bool(final_content)
         final_content = sanitize_final_answer(final_content)
+        final_content = sanitize_unverified_web_answer(final_content, web_evidence_buffer)
         if has_terminal_answer and not final_content:
             final_content = "本轮处理已完成。"
         if final_content:

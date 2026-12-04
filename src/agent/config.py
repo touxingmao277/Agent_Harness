@@ -356,7 +356,7 @@ def get_web_capability_settings() -> WebCapabilitySettings:
         ),
         bocha_api_key=os.getenv("BOCHA_API_KEY", "").strip(),
         search_timeout_seconds=_get_bounded_env_int(
-            "WEB_SEARCH_TIMEOUT_SECONDS", 15, minimum=1, maximum=30
+            "WEB_SEARCH_TIMEOUT_SECONDS", 15, minimum=1, maximum=60
         ),
         search_max_results=_get_bounded_env_int(
             "WEB_SEARCH_MAX_RESULTS", 5, minimum=1, maximum=10

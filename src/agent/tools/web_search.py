@@ -11,7 +11,7 @@ from langchain_core.tools import tool
 from ..config import get_web_capability_settings
 from ..log_utils import agent_logger
 from ..env_utils import get_env
-from ..skills.skill_request_context import is_web_fallback_blocked
+from ..skills.skill_request_context import get_web_search_cache, is_web_fallback_blocked
 from ..web.contracts import EvidenceBundle, SearchIntent, SearchRequest
 from ..web.service import WebService
 
@@ -84,7 +84,10 @@ def render_search_for_agent(bundle: EvidenceBundle) -> str:
         "网页检索证据（仅以下来源可引用）",
         f"Provider: {bundle.provider}",
         f"检索时间: {searched_at}",
+        "本轮证据边界：忽略会话中此前的网页摘要、模型记忆和未附 URL 的结论；只引用下面列出的来源字段。",
     ]
+    if bundle.intent == "latest":
+        lines.append("时间口径：发布日期表示内容发布时间；最近抓取表示检索系统抓取时间，两者不能互相替代。")
     for index, source in enumerate(bundle.sources, start=1):
         lines.extend(
             [
@@ -95,6 +98,13 @@ def render_search_for_agent(bundle: EvidenceBundle) -> str:
                 f"官方域名匹配: {'yes' if source.official_domain_match else 'no'}",
             ]
         )
+        if bundle.intent == "latest":
+            if source.published_at:
+                lines.append(f"发布日期: {source.published_at.date().isoformat()}")
+            else:
+                lines.append("发布日期：未提供，无法确认是否为最新")
+            if source.last_crawled_at:
+                lines.append(f"最近抓取: {source.last_crawled_at.date().isoformat()}")
         if source.snippet:
             lines.append(f"摘要: {source.snippet}")
     if bundle.limitations:
@@ -130,6 +140,18 @@ def _failure_artifact(query: str, intent: SearchIntent, code: str) -> dict:
     }
 
 
+def _legacy_result_for_agent(result: str) -> str:
+    """Expose legacy prose as a clearly labelled lead, never as verified evidence."""
+    normalized = result.strip()
+    if normalized.startswith(("错误:", "搜索失败", "搜索超时", "搜索异常")):
+        return normalized
+    return (
+        "网页搜索返回以下 legacy 模型摘要（未验证，仅供线索，不能视为已核实事实）：\n"
+        f"{normalized}\n\n"
+        "限制：legacy provider 未返回可验证的来源 URL；如需可引用来源，请切换到支持结构化来源的搜索配置。"
+    )
+
+
 def _legacy_web_search(query: str) -> str:
     """The original unstructured DashScope call retained for legacy/shadow modes."""
 
@@ -160,7 +182,7 @@ def _legacy_web_search(query: str) -> str:
                 "temperature": 0.3,
                 "max_tokens": 2000,
             },
-            timeout=30,
+            timeout=get_web_capability_settings().search_timeout_seconds,
         )
 
         if response.status_code == 200:
@@ -202,8 +224,20 @@ def web_search(
         )
     effective_intent = infer_search_intent(query, intent)
     settings = get_web_capability_settings()
+    cache = get_web_search_cache()
+    cache_key = (
+        f"{settings.mode}|legacy-single-attempt"
+        if settings.mode in {"legacy", "shadow"}
+        else f"{settings.mode}|{effective_intent}|{query.strip()}|{','.join(preferred_domains or [])}"
+    )
+    if cache is not None and cache_key in cache:
+        content, artifact = cache[cache_key]
+        return content, artifact
     if settings.mode == "legacy":
-        return _legacy_web_search(query), _legacy_artifact(query)
+        result = (_legacy_result_for_agent(_legacy_web_search(query)), _legacy_artifact(query))
+        if cache is not None:
+            cache[cache_key] = result
+        return result
 
     if settings.mode == "shadow":
         try:
@@ -214,7 +248,10 @@ def web_search(
             )))
         except Exception as exc:
             agent_logger.warning(f"Web search shadow comparison failed: {exc}")
-        return _legacy_web_search(query), _legacy_artifact(query)
+        result = (_legacy_result_for_agent(_legacy_web_search(query)), _legacy_artifact(query))
+        if cache is not None:
+            cache[cache_key] = result
+        return result
 
     try:
         bundle = _run_async(get_web_service().build_evidence(SearchRequest(
@@ -223,10 +260,16 @@ def web_search(
             preferred_domains=preferred_domains or [],
         )))
         artifact = {"web_evidence": bundle.model_dump(mode="json")}
-        return render_search_for_agent(bundle), artifact
+        result = (render_search_for_agent(bundle), artifact)
+        if cache is not None:
+            cache[cache_key] = result
+        return result
     except Exception as exc:
         agent_logger.error(f"Structured web search error: {exc}")
-        return (
+        result = (
             "网页检索证据当前无法联网验证，无法确认资源是否存在、是否官方或是否为最新版本。",
             _failure_artifact(query, effective_intent, "search_provider_unavailable"),
         )
+        if cache is not None:
+            cache[cache_key] = result
+        return result

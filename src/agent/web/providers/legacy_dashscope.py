@@ -19,9 +19,16 @@ class LegacyDashScopeSearchProvider:
     name = "legacy_dashscope"
     _ENDPOINT = "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions"
 
-    def __init__(self, *, api_key: str | None = None, client: Any | None = None) -> None:
+    def __init__(
+        self,
+        *,
+        api_key: str | None = None,
+        client: Any | None = None,
+        timeout_seconds: int = 30,
+    ) -> None:
         self._api_key = api_key if api_key is not None else get_env("DASHSCOPE_API_KEY", "")
         self._client = client
+        self._timeout_seconds = timeout_seconds
 
     @staticmethod
     def _payload(request: SearchRequest) -> dict[str, Any]:
@@ -57,7 +64,7 @@ class LegacyDashScopeSearchProvider:
                 "Content-Type": "application/json",
             },
             "json": self._payload(request),
-            "timeout": 30,
+            "timeout": self._timeout_seconds,
         }
         try:
             if self._client is not None:

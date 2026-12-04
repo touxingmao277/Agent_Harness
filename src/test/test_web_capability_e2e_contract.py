@@ -66,14 +66,22 @@ class TestWebCapabilityE2EContract(unittest.TestCase):
         self.assertIn("https://example.test/skillhub", result)
         self.assertIn("official", result)
 
-    def test_legacy_mode_preserves_old_web_contract(self):
+    def test_legacy_mode_exposes_summary_with_unverified_evidence_label(self):
         with patch.object(web_search_module, "get_web_capability_settings", return_value=settings("legacy")), patch.object(
             web_search_module, "_legacy_web_search", return_value="旧联网搜索摘要"
         ) as legacy:
             result = web_search_module.web_search.invoke({"query": "查询技术资料"})
 
-        self.assertEqual(result, "旧联网搜索摘要")
+        self.assertIn("未验证，仅供线索", result)
+        self.assertIn("旧联网搜索摘要", result)
         legacy.assert_called_once_with("查询技术资料")
+
+    def test_legacy_mode_preserves_provider_failure_message(self):
+        with patch.object(web_search_module, "get_web_capability_settings", return_value=settings("legacy")), patch.object(
+            web_search_module, "_legacy_web_search", return_value="搜索超时，请稍后重试"
+        ):
+            result = web_search_module.web_search.invoke({"query": "查询技术资料"})
+        self.assertEqual(result, "搜索超时，请稍后重试")
 
     def test_v2_fetch_blocks_internal_target_without_legacy_request(self):
         service = FakeWebService()

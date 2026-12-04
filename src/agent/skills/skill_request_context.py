@@ -10,6 +10,7 @@ from dataclasses import dataclass
 class _SkillRequestState:
     skillhub_failure: bool = False
     chart_cache: dict[str, tuple[str, dict | None]] | None = None
+    web_search_cache: dict[str, tuple[str, dict]] | None = None
 
 
 _request_state: ContextVar[_SkillRequestState | None] = ContextVar(
@@ -53,3 +54,14 @@ def get_chart_cache() -> dict[str, tuple[str, dict | None]] | None:
     if state.chart_cache is None:
         state.chart_cache = {}
     return state.chart_cache
+
+
+def get_web_search_cache() -> dict[str, tuple[str, dict]] | None:
+    """Return the request-local search cache to avoid duplicate provider calls."""
+    state = _request_state.get()
+    if state is None:
+        return None
+    if state.web_search_cache is None:
+        state.web_search_cache = {}
+    return state.web_search_cache
+# End of request-local routing helpers.

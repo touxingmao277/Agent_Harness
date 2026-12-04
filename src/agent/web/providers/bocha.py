@@ -73,6 +73,7 @@ class BochaWebSearchProvider:
                     source_kind="unknown",
                     provider=self.name,
                     snippet=entry.get("snippet") if isinstance(entry.get("snippet"), str) else "",
+                    published_at=self._parse_crawl_time(entry.get("datePublished")),
                     last_crawled_at=self._parse_crawl_time(entry.get("dateLastCrawled")),
                 )
             except ValueError:
