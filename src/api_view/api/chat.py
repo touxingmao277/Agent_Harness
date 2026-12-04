@@ -329,6 +329,7 @@ async def stream_chat_response(
     final_content = ""
     message_id = str(uuid.uuid4())
     attachments = []
+    published_chart_paths: set[str] = set()
     artifact_ids = []
     review = None
     artifact_service = create_artifact_service()
@@ -570,17 +571,19 @@ async def stream_chat_response(
                             yield sse_event("web_evidence", {"evidence": web_evidence})
                     if isinstance(artifact, dict) and artifact.get("kind") == "image":
                         try:
-                            attachment = await artifact_service.publish_sandbox_file(
-                                sandbox=get_sandbox(),
-                                sandbox_path=artifact["sandbox_path"],
-                                thread_id=thread_id,
-                                message_id=message_id,
-                                title=artifact["title"],
-                                declared_kind=artifact["kind"],
-                            )
-                            attachments.append(attachment.to_api_dict())
-                            artifact_ids.append(attachment.id)
-                            yield sse_event("artifact", {"attachment": attachment.to_api_dict()})
+                            if artifact["sandbox_path"] not in published_chart_paths:
+                                attachment = await artifact_service.publish_sandbox_file(
+                                    sandbox=get_sandbox(),
+                                    sandbox_path=artifact["sandbox_path"],
+                                    thread_id=thread_id,
+                                    message_id=message_id,
+                                    title=artifact["title"],
+                                    declared_kind=artifact["kind"],
+                                )
+                                published_chart_paths.add(artifact["sandbox_path"])
+                                attachments.append(attachment.to_api_dict())
+                                artifact_ids.append(attachment.id)
+                                yield sse_event("artifact", {"attachment": attachment.to_api_dict()})
                         except Exception:
                             tool_content = "图表生成成功，但附件发布失败。"
                             web_logger.warning("artifact_publication_failed")

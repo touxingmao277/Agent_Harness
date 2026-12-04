@@ -8,12 +8,16 @@
 - 沙箱不可用时返回错误，不降级到宿主机执行
 """
 import json
+import hashlib
+import math
+import uuid
 from datetime import datetime
 from pathlib import Path
 from langchain_core.tools import tool
 
 from ..log_utils import agent_logger
 from ..backends.sandbox_holder import get_sandbox
+from ..skills.skill_request_context import get_chart_cache
 
 CHART_TYPES = [
     "bar", "horizontal_bar", "stacked_bar", "grouped_bar",
@@ -38,11 +42,14 @@ import json
 import sys
 import os
 
-for font in ['SimHei', 'Microsoft YaHei', 'WenQuanYi Micro Hei', 'DejaVu Sans']:
+from matplotlib import font_manager
+font_candidates = ['WenQuanYi Zen Hei', 'Noto Sans CJK SC', 'SimHei', 'Microsoft YaHei', 'DejaVu Sans']
+for font in font_candidates:
     try:
-        plt.rcParams['font.sans-serif'] = [font]
+        font_path = font_manager.findfont(font, fallback_to_default=False)
+        plt.rcParams['font.sans-serif'] = [font_manager.FontProperties(fname=font_path).get_name()]
         break
-    except:
+    except Exception:
         continue
 plt.rcParams['axes.unicode_minus'] = False
 
@@ -140,7 +147,15 @@ try:
         ax.add_artist(centre)
 
     elif chart_type == "scatter":
-        x = [float(item.get("x", item.get(x_field, 0))) for item in data]
+        raw_x = [item.get("x", item.get(x_field, 0)) for item in data]
+        try:
+            x = [float(value) for value in raw_x]
+        except (TypeError, ValueError):
+            labels = list(dict.fromkeys(str(value) for value in raw_x))
+            positions = {label: index for index, label in enumerate(labels)}
+            x = [positions[str(value)] for value in raw_x]
+            ax.set_xticks(range(len(labels)))
+            ax.set_xticklabels(labels)
         y = [float(item.get("y", item.get(y_field, 0))) for item in data]
         ax.scatter(x, y, color='#2563EB', alpha=0.7, s=60)
 
@@ -195,9 +210,8 @@ try:
     plt.tight_layout()
 
 except Exception as e:
-    fig, ax = plt.subplots(figsize=(10, 6))
-    ax.text(0.5, 0.5, f'Chart Error: {str(e)[:100]}', ha='center', va='center', fontsize=12, color='red')
-    ax.set_title(title)
+    print(f'CHART_ERROR:{e}', file=sys.stderr)
+    raise
 
 plt.savefig(output_path, dpi=150, bbox_inches='tight', facecolor='white')
 plt.close()
@@ -262,14 +276,40 @@ def generate_chart(
     if series_field and any(series_field not in row for row in data_list):
         return f"Error: chart data is missing series field: {series_field}", None
 
+    numeric_fields = {"y"} if chart_type == "scatter" else {"x", "y"} if chart_type == "bubble" else {y_field}
+    for index, row in enumerate(data_list):
+        if chart_type not in {"scatter", "bubble", "histogram", "box_plot", "violin", "heatmap"} and x_field not in row:
+            return f"Error: chart data row {index} is missing field: {x_field}", None
+        for field in numeric_fields:
+            if field not in row:
+                return f"Error: chart data row {index} is missing field: {field}", None
+            try:
+                value = float(row[field])
+                if not math.isfinite(value) or (chart_type in {"pie", "donut"} and value < 0):
+                    return f"Error: chart data row {index} field {field} has an invalid value", None
+            except (TypeError, ValueError):
+                return f"Error: chart data row {index} field {field} must be numeric", None
+        if chart_type == "scatter" and not isinstance(row.get("x", row.get(x_field)), (str, int, float)):
+            return f"Error: chart data row {index} field x must be a number or category", None
+
+    cache_key = hashlib.sha256(json.dumps({
+        "chart_type": chart_type, "data": data_list,
+        "x_field": x_field, "y_field": y_field, "series_field": series_field,
+    }, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    cache = get_chart_cache()
+    if cache is not None and cache_key in cache:
+        content, artifact = cache[cache_key]
+        return content.replace("图表已生成：", "图表已复用：", 1), artifact
+
     sandbox = get_sandbox()
     if sandbox is None:
         return "错误: 沙箱不可用。请确保 Docker 沙箱容器已启动。", None
 
     # 沙箱内路径
-    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    safe_title = "".join(c if c.isalnum() or c in "-_" else "_" for c in title[:20])
-    output_name = f"chart_{chart_type}_{safe_title}_{timestamp}.png"
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S") + "_" + uuid.uuid4().hex[:8]
+    # Keep filenames ASCII-only; the title remains in the image and artifact metadata.
+    title_digest = hashlib.sha1(title.encode("utf-8")).hexdigest()[:10]
+    output_name = f"chart_{chart_type}_{title_digest}_{timestamp}.png"
     charts_dir = "/workspace/charts"
     output_path = f"{charts_dir}/{output_name}"
     params_filename = f"_params_{timestamp}.json"
@@ -296,9 +336,6 @@ def generate_chart(
         sandbox.write_file(params_path, json.dumps(params, ensure_ascii=False))
         sandbox.write_file(script_path, CHART_SCRIPT)
 
-        # 安装依赖（仅首次，后续复用缓存）
-        sandbox.execute("pip install -q matplotlib numpy 2>/dev/null || true", timeout=60)
-
         # 在沙箱内执行图表生成
         result = sandbox.execute(f"python {script_path} {params_path}", timeout=30)
 
@@ -313,7 +350,7 @@ def generate_chart(
                 agent_logger.info(
                     f"Chart generated in sandbox: {output_path} ({file_size} bytes)"
                 )
-                return (
+                result_value = (
                     f"图表已生成：{title}（{chart_type}，{len(data_list)} 个数据点，"
                     f"{file_size / 1024:.1f} KB）",
                     {
@@ -323,6 +360,9 @@ def generate_chart(
                         "mime_type": "image/png",
                     },
                 )
+                if cache is not None:
+                    cache[cache_key] = result_value
+                return result_value
             else:
                 return "图表生成后未找到输出文件。", None
         else:

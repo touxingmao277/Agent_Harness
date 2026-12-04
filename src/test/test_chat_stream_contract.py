@@ -132,6 +132,24 @@ class _DirectReplyAgent:
         }
 
 
+class _DuplicateArtifactAgent:
+    async def astream(self, **_kwargs):
+        artifact = {
+            "sandbox_path": "/workspace/charts/reused.png",
+            "title": "重复图表",
+            "kind": "image",
+            "mime_type": "image/png",
+        }
+        for index in range(2):
+            yield (), "messages", (ToolMessage(
+                content="图表已生成",
+                tool_call_id=f"call-chart-{index}",
+                name="generate_chart",
+                artifact=artifact,
+            ), {})
+        yield (), "values", {"phase": "result", "final_answer": "完成"}
+
+
 class _SkillOperationAgent:
     async def astream(self, **_kwargs):
         running = {
@@ -203,7 +221,11 @@ class _FakeLoader:
 
 
 class _FakeArtifactService:
+    def __init__(self):
+        self.publish_count = 0
+
     async def publish_sandbox_file(self, **kwargs):
+        self.publish_count += 1
         artifact_id = str(uuid4())
         return Attachment(
             id=artifact_id,
@@ -217,6 +239,19 @@ class _FakeArtifactService:
 
 
 class TestStructuredChatStream(unittest.IsolatedAsyncioTestCase):
+    async def test_duplicate_chart_artifacts_are_published_once(self):
+        loader = _FakeLoader()
+        loader.agent = _DuplicateArtifactAgent()
+        artifact_service = _FakeArtifactService()
+        with (
+            patch("src.api_view.api.chat.agent_loader", loader),
+            patch("src.api_view.api.chat.get_sandbox", return_value=object()),
+            patch("src.api_view.api.chat.create_artifact_service", return_value=artifact_service),
+        ):
+            events = [_decode_sse(event) async for event in stream_chat_response("生成图表", "duplicate-chart")]
+        self.assertEqual(artifact_service.publish_count, 1)
+        self.assertEqual(len([event for event in events if event["event"] == "artifact"]), 1)
+
     async def test_final_answer_hides_review_narration_and_emits_only_sanitized_result(self):
         noisy_answer = (
             "我完全理解了评审员的反馈。这是一个纯粹的只读查询任务，我必须严格遵守以下规则：\n\n"

@@ -9,6 +9,7 @@ from dataclasses import dataclass
 @dataclass
 class _SkillRequestState:
     skillhub_failure: bool = False
+    chart_cache: dict[str, tuple[str, dict | None]] | None = None
 
 
 _request_state: ContextVar[_SkillRequestState | None] = ContextVar(
@@ -42,3 +43,13 @@ def is_web_fallback_blocked() -> bool:
 
     state = _request_state.get()
     return state.skillhub_failure if state is not None else False
+
+
+def get_chart_cache() -> dict[str, tuple[str, dict | None]] | None:
+    """Return the request-local chart cache used to avoid duplicate renders."""
+    state = _request_state.get()
+    if state is None:
+        return None
+    if state.chart_cache is None:
+        state.chart_cache = {}
+    return state.chart_cache

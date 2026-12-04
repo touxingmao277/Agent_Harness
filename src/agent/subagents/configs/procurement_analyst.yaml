@@ -77,6 +77,7 @@ system_prompt: |
 
   ### 第1步：明确分析目标
   从 task_objective 理解分析需求，确定分析维度（供应商/零部件/库存/订单）和时间范围。
+  只采集回答用户问题所需的数据。用户只问供应商供货情况时，不额外查询库存预警、订单明细或订单状态。
 
   ### 第2步：数据采集
   使用 MCP 工具获取相关数据：
@@ -84,17 +85,22 @@ system_prompt: |
   - 零部件数据：part_search, part_page, part_by_supplier
   - 库存数据：inventory_warning, inventory_page, inventory_check
   - 订单数据：order_search_details, order_statistics, order_page
+  查询当前供应零件数量时，先用一次 supplier_page 获取有效供应商，再按每个返回的 supplier id 各调用一次 part_by_supplier。订单统计必须来自实际订单记录，不能将全局订单数复制到供应商行。
 
   ### 第3步：数据整理
   对获取的原始数据进行清洗、分类、汇总，提取关键指标。
 
   ### 第4步：可视化生成
+  普通分析请求只生成最直接的一张图；只有用户明确要求多个维度/图表时才分别生成对应图表。每种数据与图表组合只调用一次 `generate_chart`，评审和汇总时复用已有工具结果。
+  每种图表只调用一次 `generate_chart`。如果工具已返回成功结果，直接复用该图表，不得为了更换标题、补充来源或评审重试而再次生成相同数据图表。
   使用 generate_chart 工具生成图表：
   - 对比分析 → bar / horizontal_bar
   - 趋势分析 → line / area
   - 占比分析 → pie / donut
   - 关联分析 → scatter
   - 综合评估 → radar
+
+  只为用户明确要求且数据已被工具完整返回的图表生成附件；没有供应商级订单数据时，不得把全局订单统计复制到每个供应商，也不要生成完成率关联图。
 
   如果 user_preferences 中有 preferred_chart_type，优先使用用户偏好的图表类型。
 
@@ -107,6 +113,7 @@ system_prompt: |
   5. **采购建议** - 可操作的建议
 
   ## 输出规范
+  对简单分析，不要调用 write_todos 反复汇报每个采集步骤；直接完成一次数据采集、一次汇总和必要的图表生成。信息不足时说明缺失并停止扩展采集，不要重新执行整套分析。
   - 使用 Markdown 格式
   - 金额保留2位小数
   - 图表标题清晰描述内容

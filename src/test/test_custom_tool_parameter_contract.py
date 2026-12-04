@@ -15,6 +15,57 @@ from src.agent.tools.hitl_tools import check_order_number, parse_supplement_text
 
 
 class TestCustomToolParameterContract(unittest.TestCase):
+    def test_chart_validates_every_row_and_numeric_values(self):
+        with patch.object(chart_generator, "get_sandbox", side_effect=AssertionError("sandbox called")):
+            for data in ('[{"label":"A","value":1},{"label":"B"}]', '[{"label":"A","value":"bad"}]'):
+                chart_type = "scatter" if '"x"' in data else "pie"
+                result = chart_generator.generate_chart.invoke({"chart_type": chart_type, "data": data})
+                self.assertIn("Error", result)
+
+    def test_identical_chart_is_reused_within_request(self):
+        from src.agent.skills.skill_request_context import begin_request_scope, end_request_scope
+        class FakeSandbox:
+            def __init__(self): self.render_count = 0
+            def execute(self, command, **kwargs):
+                if command.startswith("python "): self.render_count += 1
+                return SimpleNamespace(exit_code=0, output="OK:/workspace/charts/chart.png")
+            def write_file(self, *_args): pass
+            def file_exists(self, _path): return True
+            def read_file_bytes(self, _path): return b"png"
+        sandbox = FakeSandbox()
+        token = begin_request_scope()
+        try:
+            with patch.object(chart_generator, "get_sandbox", return_value=sandbox):
+                args = {"chart_type": "bar", "data": '[{"label":"A","value":1}]', "title": "图表"}
+                first = chart_generator.generate_chart.invoke({"id": "one", "type": "tool_call", "args": args})
+                second = chart_generator.generate_chart.invoke({"id": "two", "type": "tool_call", "args": args})
+            self.assertEqual(sandbox.render_count, 1)
+            self.assertEqual(first.artifact["sandbox_path"], second.artifact["sandbox_path"])
+        finally:
+            end_request_scope(token)
+
+    def test_scatter_accepts_categorical_credit_rating_axis(self):
+        class FakeSandbox:
+            def execute(self, command, **kwargs):
+                if command.startswith("python "):
+                    script = self.script
+                    self.assert_categorical_mapping = "dict.fromkeys(str(value) for value in raw_x)" in script
+                return SimpleNamespace(exit_code=0, output="OK:/workspace/charts/chart.png")
+            def write_file(self, path, content):
+                if path.endswith(".py"): self.script = content
+            def file_exists(self, _path): return True
+            def read_file_bytes(self, _path): return b"png"
+        sandbox = FakeSandbox()
+        with patch.object(chart_generator, "get_sandbox", return_value=sandbox):
+            result = chart_generator.generate_chart.invoke({
+                "chart_type": "scatter",
+                "data": '[{"x":"A","y":100},{"x":"B","y":80}]',
+                "title": "信用评级与完成率",
+                "x_field": "x",
+                "y_field": "y",
+            })
+        self.assertTrue(sandbox.assert_categorical_mapping)
+        self.assertNotIn("失败", str(result))
     def test_order_number_check_uses_exact_match_across_pages(self):
         first = unittest.mock.Mock()
         first.json.return_value = {"code": 200, "data": {"records": [{"orderNumber": "PO-1-EXTRA"}], "pages": 2}}
