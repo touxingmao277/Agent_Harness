@@ -1,8 +1,11 @@
-"""Classify graph stream chunks without guessing from model text."""
+"""分类 LangGraph 流事件。
+
+分类依据事件类型、命名空间和元数据，而不是猜测模型文本，
+用于区分阶段、工具、子 Agent、评审和主 Agent 的可见输出。
+"""
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import Any
 
 from langchain_core.messages import AIMessage, ToolMessage
 
@@ -19,7 +22,7 @@ class StreamMessageKind(StrEnum):
 
 
 def classify_stream_chunk(namespace: tuple, chunk_type: str, chunk: object) -> StreamMessageKind:
-    """Return a conservative visibility class for one LangGraph stream item."""
+    """保守分类一条流事件；无法识别时返回 UNKNOWN。"""
     if chunk_type == "values":
         if not isinstance(chunk, dict):
             return StreamMessageKind.UNKNOWN
@@ -54,7 +57,7 @@ def classify_stream_chunk(namespace: tuple, chunk_type: str, chunk: object) -> S
 
 
 def is_final_state(state: dict | object) -> str | None:
-    """Return only the explicitly published terminal answer from graph state."""
+    """只读取图状态中明确发布的最终回答。"""
     if not isinstance(state, dict):
         return None
     answer = state.get("final_answer")

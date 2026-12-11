@@ -1,3 +1,5 @@
+"""网页与 Skill 能力配置测试：验证模式、提供方和边界值解析。"""
+
 import unittest
 import tempfile
 from pathlib import Path

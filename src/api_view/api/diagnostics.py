@@ -1,4 +1,8 @@
-"""Read-only basic dependency diagnostics."""
+"""只读诊断接口。
+
+从应用状态获取诊断服务，返回依赖组件的安全状态摘要；
+指定 Skill 不存在时返回 404，不暴露底层异常或连接凭据。
+"""
 
 from fastapi import APIRouter, Request
 

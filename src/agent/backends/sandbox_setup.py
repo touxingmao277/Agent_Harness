@@ -11,11 +11,9 @@ Harness 核心思想：
 
 沙箱由 SandboxManager 统一管理，不直接暴露给 Agent。
 """
-import json
 import docker
 from pathlib import Path
 from dataclasses import dataclass, field
-from typing import Optional
 
 from .custom_opensandbox import CustomOpenSandbox
 from ..log_utils import sandbox_logger
@@ -121,13 +119,13 @@ def create_secure_sandbox(config: SandboxConfig | None = None) -> CustomOpenSand
     else:
         host_config_kwargs["network_mode"] = config.network_mode
 
-    # Capability 安全
+    # 能力权限安全。
     if config.drop_all_caps:
         host_config_kwargs["cap_drop"] = ["ALL"]
         # 仅添加运行必需的最小 Capability
         host_config_kwargs["cap_add"] = ["CHOWN", "SETUID", "SETGID", "DAC_OVERRIDE"]
 
-    # seccomp 安全策略
+    # seccomp 系统调用安全策略。
     security_opts = []
     if seccomp_profile:
         security_opts.append(f"seccomp={seccomp_path}")

@@ -55,7 +55,7 @@ class AgentLoader:
             raise
 
     def _initialize_runtime_storage(self) -> None:
-        """Create persistent runtime resources once and reuse them across reloads."""
+        """首次创建并复用持久化运行资源，Agent 热重载时不重复创建。"""
 
         if self._checkpointer is not None and self._store is not None:
             return
@@ -82,7 +82,7 @@ class AgentLoader:
             raise
 
     async def _build_agent(self):
-        """Build an Agent from the current enabled Skill registry records."""
+        """根据注册表中当前启用的 Skill 记录构建 Agent。"""
 
         from ..agent.main_agent import create_main_agent
 
@@ -101,7 +101,7 @@ class AgentLoader:
         )
 
     def mark_skill_registry_changed(self) -> None:
-        """Reload active Skill instructions before the next chat request begins."""
+        """在下一轮聊天开始前重新加载活动 Skill 的说明内容。"""
 
         self._skill_registry_stale = True
 
@@ -114,7 +114,7 @@ class AgentLoader:
         }
 
     async def clear_thread_state(self, thread_id: str) -> None:
-        """Clear persisted graph state after a terminally rejected approval."""
+        """审批被最终拒绝后，清除持久化的图状态。"""
         if self._checkpointer is None:
             raise RuntimeError("Checkpoint storage is unavailable")
         delete_thread = getattr(self._checkpointer, "delete_thread", None)
@@ -145,7 +145,7 @@ class AgentLoader:
             if not isinstance(message, dict):
                 continue
             normalized = dict(message)
-            # Read legacy messages without needing a destructive migration.
+            # 兼容读取旧消息，不执行破坏性数据迁移。
             normalized["tool_calls"] = normalized.get("tool_calls", normalized.get("toolCalls", []))
             if not isinstance(normalized["tool_calls"], list):
                 normalized["tool_calls"] = []
@@ -171,7 +171,7 @@ class AgentLoader:
 
     @staticmethod
     def _normalize_web_evidence(value: dict) -> dict:
-        """Read old camelCase evidence while preserving only display metadata."""
+        """兼容读取旧版 camelCase 证据字段，只保留界面展示所需元数据。"""
 
         normalized = dict(value)
         normalized["searched_at"] = normalized.get("searched_at", normalized.get("searchedAt", ""))
@@ -197,7 +197,7 @@ class AgentLoader:
         return normalized
 
     async def save_artifact_metadata(self, metadata: dict) -> None:
-        """Persist one artifact's metadata without storing its binary in MongoDB."""
+        """只持久化单个附件的元数据，不把二进制文件写入 MongoDB。"""
         required = {"_id", "thread_id", "storage_name", "mime_type"}
         missing = required - metadata.keys()
         if missing:
@@ -216,7 +216,7 @@ class AgentLoader:
         )
 
     async def get_artifacts_by_ids(self, artifact_ids: list[str]) -> dict[str, dict]:
-        """Fetch artifacts in one query, keyed by stable artifact ID."""
+        """通过一次查询获取多个附件，并按稳定附件 ID 建立索引。"""
         if not artifact_ids:
             return {}
 
@@ -229,7 +229,7 @@ class AgentLoader:
         return artifacts
 
     async def delete_artifacts_for_thread(self, thread_id: str) -> list[dict]:
-        """Return a thread's metadata and remove it from the collection."""
+        """返回会话关联的附件元数据，并从集合中移除对应记录。"""
         db = get_db()
         cursor = db.artifacts.find({"thread_id": thread_id})
         artifacts = [document async for document in cursor]
@@ -257,7 +257,7 @@ class AgentLoader:
         return conversations
 
     async def delete_conversation(self, thread_id: str):
-        """Delete a conversation and exactly its published artifacts."""
+        """删除会话及且仅删除已发布到该会话的附件。"""
         from .services.artifact_service import ArtifactService, default_artifact_storage_dir
 
         await ArtifactService(

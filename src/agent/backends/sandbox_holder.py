@@ -10,8 +10,6 @@
     if sandbox:
         sandbox.write_file("/workspace/output/report.md", content)
 """
-from typing import Optional
-
 # 全局沙箱实例（由 main_agent.py 在创建 Agent 时设置）
 _active_sandbox = None
 _sandbox_state = "unavailable"
@@ -24,7 +22,7 @@ def set_sandbox(sandbox):
 
 
 def set_sandbox_state(state: str) -> None:
-    """Record the selected execution boundary using a fixed public state."""
+    """记录当前执行边界，只允许对外公开的固定状态值。"""
     global _sandbox_state
     if state not in {"docker_sandbox", "local_shell_unisolated", "unavailable"}:
         raise ValueError("invalid sandbox state")
@@ -32,7 +30,7 @@ def set_sandbox_state(state: str) -> None:
 
 
 def get_sandbox_state() -> str:
-    """Return the selected execution boundary."""
+    """返回当前选定的执行边界。"""
     return _sandbox_state
 
 

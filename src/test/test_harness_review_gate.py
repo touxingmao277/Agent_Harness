@@ -1,3 +1,4 @@
+"""Harness 评审门测试：验证任务分类、rubric 注入和阶段状态转换。"""
 import unittest
 
 from langchain_core.messages import AIMessage, HumanMessage

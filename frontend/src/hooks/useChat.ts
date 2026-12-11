@@ -1,5 +1,10 @@
 "use client";
 
+/**
+ * 管理工作台的对话状态、消息发送队列和审批恢复。
+ * SSE 事件在此处转换为界面状态，线程恢复由页面在选择会话时触发。
+ */
+
 import { useState, useCallback, useRef } from "react";
 import { v4 as uuidv4 } from "uuid";
 import {

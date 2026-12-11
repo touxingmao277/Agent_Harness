@@ -1,4 +1,4 @@
-"""Database models for the local procurement ERP simulator."""
+"""本地采购 ERP 模拟器的数据模型。"""
 from datetime import datetime
 from decimal import Decimal
 

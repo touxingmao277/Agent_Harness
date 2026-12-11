@@ -1,8 +1,6 @@
-"""Strict contracts for controlled local Skill execution.
+"""受控本地 Skill 执行使用的严格数据契约。
 
-This module intentionally accepts only the first local-execution protocol.
-It parses metadata and data only; it never selects a command or runs code.
-"""
+模块只解析元数据和数据，不选择命令、不运行代码。"""
 
 from __future__ import annotations
 
@@ -23,7 +21,7 @@ _FRONTMATTER = re.compile(r"^---\s*\r?\n(.*?)\r?\n---\s*(?:\r?\n|$)", re.DOTALL)
 
 
 class LocalSkillExecutionManifest(BaseModel):
-    """The only execution metadata a local package may declare in v1."""
+    """v1 本地 Skill 包唯一允许自行声明的执行元数据。"""
 
     model_config = ConfigDict(extra="forbid", strict=True)
 
@@ -59,12 +57,7 @@ class LocalSkillExecutionManifest(BaseModel):
 
 
 class LockedDependencyExecutionManifest(BaseModel):
-    """Registered execution contract for a builder-produced dependency image.
-
-    Downloaded metadata is parsed separately from ``erp_agent.yaml``.  This
-    model only validates the server-generated record that is later passed to
-    the executor.
-    """
+    """由服务端构建器生成并登记的依赖镜像执行契约。"""
 
     model_config = ConfigDict(extra="forbid", strict=True)
 
@@ -103,7 +96,7 @@ def parse_registered_execution_manifest(
     *,
     capability_profile: str | None,
 ) -> ExecutableSkillManifest:
-    """Parse a registry record using its service-owned profile discriminator."""
+    """根据服务端维护的能力档案标识解析注册表记录。"""
 
     if capability_profile == "python_locked_deps_json_v1":
         return LockedDependencyExecutionManifest.model_validate(execution_manifest)
@@ -111,7 +104,7 @@ def parse_registered_execution_manifest(
 
 
 class LocalWebSearchRequest(BaseModel):
-    """V1 input format. Extra values cannot become CLI or network parameters."""
+    """v1 输入格式；额外字段不会被解释为命令行或网络参数。"""
 
     model_config = ConfigDict(extra="forbid", strict=True)
 
@@ -127,7 +120,7 @@ class LocalWebSearchRequest(BaseModel):
 
 
 class LocalWebSearchResult(BaseModel):
-    """One untrusted search record emitted by a local Skill."""
+    """本地 Skill 输出的一条不可信搜索记录。"""
 
     model_config = ConfigDict(extra="forbid", strict=True)
 
@@ -153,7 +146,7 @@ class LocalWebSearchResult(BaseModel):
 
 
 class LocalWebSearchResults(BaseModel):
-    """V1 stdout document. Network-level URL checks happen after execution."""
+    """v1 标准输出 JSON 文档；URL 的网络安全检查在执行后仍需单独进行。"""
 
     model_config = ConfigDict(extra="forbid", strict=True)
 
@@ -186,7 +179,7 @@ def _error_code(exc: ValidationError) -> str:
 
 
 def parse_execution_manifest(skill_markdown: str) -> LocalSkillExecutionManifest:
-    """Parse only the supported execution block from SKILL.md frontmatter."""
+    """只解析 SKILL.md frontmatter 中受支持的执行声明区块。"""
 
     frontmatter = _parse_frontmatter(skill_markdown)
     execution = frontmatter.get("erp_agent")
@@ -204,7 +197,7 @@ def validate_local_skill_input(
     manifest: ExecutableSkillManifest,
     payload: object,
 ) -> LocalWebSearchRequest:
-    """Validate the single supported request schema and its serialized size."""
+    """校验唯一受支持的请求结构及序列化后的大小。"""
 
     if manifest.input_schema != "local_web_search_request_v1":
         raise ValueError("unsupported_input_schema")
@@ -224,7 +217,7 @@ def validate_local_skill_output(
     manifest: ExecutableSkillManifest,
     stdout: bytes,
 ) -> LocalWebSearchResults:
-    """Require one bounded JSON document; human text cannot be mixed into stdout."""
+    """要求标准输出仅包含一份有大小限制的 JSON 文档，不允许混入说明文字。"""
 
     if manifest.output_schema != "local_web_search_results_v1":
         raise ValueError("unsupported_output_schema")

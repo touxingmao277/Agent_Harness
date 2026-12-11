@@ -1,12 +1,12 @@
-"""
-HITL 人工介入工具
-request_order_info - 当订单必填字段缺失时，向用户请求补充信息
+"""订单字段补充与人工交互工具。
+
+工具将用户提供的订单数据规范化，校验必填字段与数值边界，
+通过 LangGraph 中断等待补充，并在字段完整后检查订单号是否冲突。
 """
 import json
 import math
 import re
 import httpx
-from typing import Optional
 from langchain_core.tools import tool
 from langgraph.types import interrupt
 
@@ -15,7 +15,7 @@ from ...mcp_server.server_config import ERP_BASE_URL
 
 
 def check_order_number(order_number: str) -> bool:
-    """Check all matching pages, since the ERP order-number filter is fuzzy."""
+    """逐页精确匹配订单号，因为 ERP 的订单号过滤可能返回模糊结果。"""
     current = 1
     while True:
         response = httpx.get(f"{ERP_BASE_URL.rstrip('/')}/api/orders/page", params={
@@ -52,7 +52,7 @@ ORDER_DETAIL_REQUIRED_FIELDS = ["partId", "quantity", "unitPrice"]
 
 
 def normalize_order_data(data: dict) -> dict:
-    """Move flat line-item fields into the first order detail."""
+    """将平铺的零件字段合并到第一条订单明细，保留已存在的明细值。"""
     result = dict(data)
     flat_fields = {field: result.pop(field) for field in ORDER_DETAIL_REQUIRED_FIELDS if field in result}
     details = result.get("orderDetail")
@@ -75,7 +75,7 @@ def normalize_order_data(data: dict) -> dict:
 
 
 def validate_order_data(data: dict) -> list:
-    """Return required fields that are missing or invalid."""
+    """返回缺失或不符合正整数、正数约束的必填字段。"""
     data = normalize_order_data(data)
     missing = []
     order_number = data.get("orderNumber")
@@ -103,7 +103,7 @@ def validate_order_data(data: dict) -> list:
 
 
 def merge_order_data(current_data: dict, supplement_data: dict) -> dict:
-    """Merge supplement fields while preserving existing order detail fields."""
+    """按明细位置合并补充字段，保留尚未被新值覆盖的已有字段。"""
     current = normalize_order_data(current_data)
     supplement = normalize_order_data(supplement_data)
     result = {**current, **{key: value for key, value in supplement.items() if key != "orderDetail"}}

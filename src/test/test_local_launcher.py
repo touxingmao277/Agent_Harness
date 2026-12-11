@@ -1,4 +1,4 @@
-"""Windows local-development launcher regression tests."""
+"""Windows 本地开发启动器回归测试。"""
 
 from __future__ import annotations
 

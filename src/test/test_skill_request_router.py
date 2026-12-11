@@ -1,4 +1,4 @@
-"""Request classification tests for the controlled Skill workflow."""
+"""受控 Skill 工作流的请求分类测试。"""
 
 import unittest
 

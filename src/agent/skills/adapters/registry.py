@@ -1,4 +1,4 @@
-"""Immutable catalog of reviewed Local Skill execution adapters."""
+"""已审核本地 Skill 执行适配器的不可变目录。"""
 
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ _SHA256 = re.compile(r"[0-9a-f]{64}")
 
 
 class AdapterRecord(BaseModel):
-    """One exact source-package binding reviewed by this application."""
+    """由本应用审核并绑定到一个确定来源包的适配器记录。"""
 
     model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
 
@@ -106,7 +106,7 @@ class AdapterRecord(BaseModel):
 
 
 def hash_adapter_tree(root: Path) -> str:
-    """Hash exactly the reviewed adapter files, normalizing its self-hash."""
+    """对已审核适配器文件计算稳定哈希，并规范化自引用哈希字段。"""
 
     resolved_root = root.resolve(strict=True)
     digest = hashlib.sha256()
@@ -144,7 +144,7 @@ def hash_adapter_tree(root: Path) -> str:
 
 
 class AdapterRegistry:
-    """Resolve only exact reviewed adapter bindings from an owned root."""
+    """只从服务端拥有的目录解析完全匹配且已审核的适配器。"""
 
     def __init__(self, root: Path) -> None:
         self._root = root.resolve()

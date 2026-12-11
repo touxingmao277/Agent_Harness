@@ -1,3 +1,5 @@
+"""诊断接口测试：验证组件状态摘要和不存在 Skill 的 404 行为。"""
+
 import unittest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient

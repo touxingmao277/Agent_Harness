@@ -1,5 +1,6 @@
 "use client";
 
+/** 通用中断提示，说明当前任务正在等待用户决定或补充信息。 */
 import { InterruptData } from "@/lib/types";
 import SupplementForm from "./SupplementForm";
 import ApprovalCard from "./ApprovalCard";

@@ -1,4 +1,4 @@
-"""Explicit, non-sensitive live acceptance check for the Bocha Web Search API."""
+"""需显式启用且不输出敏感信息的博查网页搜索真实验收测试。"""
 
 from dataclasses import replace
 import os

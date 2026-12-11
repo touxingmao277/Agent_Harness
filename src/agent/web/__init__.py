@@ -1,5 +1,4 @@
-"""Structured, evidence-aware Web capability layer.
+"""结构化网页能力层。
 
-This package deliberately keeps provider contracts independent from the
-agent tools so legacy behaviour can remain the default during rollout.
+提供方契约与 Agent 工具分离，使网页能力可单独测试，并允许迁移期间继续使用 legacy 默认模式。
 """

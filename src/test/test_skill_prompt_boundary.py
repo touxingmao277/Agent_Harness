@@ -1,4 +1,4 @@
-"""Prompt loading must consume only built-ins and explicitly active Skills."""
+"""提示词只允许加载内置 Skill 和已明确激活的 Skill。"""
 
 import tempfile
 import unittest

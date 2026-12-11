@@ -1,4 +1,4 @@
-"""Behavioral contracts for safe, correlated audit events."""
+"""安全且可关联审计事件的行为契约测试。"""
 
 import unittest
 from concurrent.futures import ThreadPoolExecutor

@@ -1,3 +1,5 @@
+"""本地 Skill 运行时的最小代理客户端测试夹具。"""
+
 import json
 import ipaddress
 import re

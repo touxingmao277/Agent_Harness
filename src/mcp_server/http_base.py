@@ -1,20 +1,16 @@
-"""
-HTTP 基础客户端模块
-httpx AsyncClient 单例（连接池、超时），封装 GET/POST/PUT/PATCH/DELETE
+"""MCP 网关访问 ERP 后端的 HTTP 客户端。
+
+共享异步连接池并统一超时、并发上限和错误响应格式；工具层只需提供路径和参数。
+客户端关闭后再次访问会重建连接池，以支持服务生命周期内的恢复。
 """
 import httpx
 import json
-from typing import Any, Optional
+from typing import Optional
 from .server_config import ERP_BASE_URL, HTTP_TIMEOUT, HTTP_MAX_CONNECTIONS
 
 
 class ERPHttpClient:
-    """ERP 后端 HTTP 客户端单例"""
-    """
-    HTTP 客户端采用单例模式，因为其维护昂贵的连接池资源，全局共享可复用 TCP 连接、
-    显著提升性能并统一超时/并发配置；而 LLM 实例不适合单例，因为不同任务需要独立的模型、温度、API Key 等参数配置，
-    且调用本身是无状态的，按需创建更灵活、更经济。
-    """
+    """共享 ERP 连接池，按需创建底层异步客户端。"""
     _instance: Optional['ERPHttpClient'] = None
     _client: Optional[httpx.AsyncClient] = None
 
@@ -72,7 +68,7 @@ class ERPHttpClient:
         return self._handle_response(response)
 
     def _handle_response(self, response: httpx.Response) -> dict:
-        """统一响应处理"""
+        """保留成功响应；将 HTTP 错误或非 JSON 响应转换为统一结构。"""
         try:
             data = response.json()
             if 200 <= response.status_code < 300:

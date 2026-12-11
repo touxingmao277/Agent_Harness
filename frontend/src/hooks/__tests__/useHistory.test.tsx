@@ -1,3 +1,5 @@
+/** 历史 Hook 测试：验证加载、刷新和删除状态。 */
+
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { deleteConversation, getConversations } from "@/lib/api";

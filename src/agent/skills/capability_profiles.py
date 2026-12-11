@@ -1,8 +1,6 @@
-"""Server-owned capability profiles for downloaded local Skill packages.
+"""为下载的本地 Skill 包定义服务端拥有的能力档案。
 
-This module classifies metadata only.  It never runs package code and a
-package declaration cannot expand the service-owned execution policy.
-"""
+本模块只分类元数据，不运行包代码；包内声明不能扩大服务端控制的执行策略。"""
 
 from __future__ import annotations
 
@@ -25,7 +23,7 @@ class CapabilityProfile(StrEnum):
 
 
 class CapabilityProfileResult(BaseModel):
-    """The service's classification of one staged package."""
+    """服务端对一个已暂存 Skill 包作出的能力分类结果。"""
 
     profile: CapabilityProfile | None
     load_ready: bool
@@ -52,12 +50,9 @@ def resolve_capability_profile(
     *,
     dependencies: list[str],
 ) -> CapabilityProfileResult:
-    """Classify a valid SKILL.md into a supported, server-owned profile.
+    """将有效的 SKILL.md 分类到受支持的服务端能力档案。
 
-    A package without an execution declaration is instruction-only.  A package
-    which attempts an unsupported execution declaration is rejected rather
-    than silently treated as either executable or instruction-only.
-    """
+没有执行声明的包按说明型 Skill 处理；声明了不支持执行能力的包直接拒绝，不静默改变分类。"""
 
     frontmatter = _frontmatter(skill_markdown)
     if frontmatter is None:

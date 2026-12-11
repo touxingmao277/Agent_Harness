@@ -1,3 +1,5 @@
+/** 网页证据面板测试：验证来源链接和限制说明。 */
+
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import WebEvidencePanel from "../WebEvidencePanel";

@@ -114,7 +114,7 @@ class MongoDBStore(BaseStore):
             "updated_at": now,
         }
 
-        # Upsert（保留 created_at）
+        # 更新或插入，同时保留首次创建时间。
         self._collection.update_one(
             {"_id": doc_id},
             {
@@ -139,7 +139,7 @@ class MongoDBStore(BaseStore):
         offset: int = 0,
         refresh_ttl: Optional[bool] = None,
     ) -> list[SearchItem]:
-        """Search by namespace and filter; text query is accepted but not ranked."""
+        """按命名空间和过滤条件查询；接受文本查询参数但不进行相关性排序。"""
         mongo_query = self._namespace_prefix_query(namespace_prefix)
 
         if filter:
@@ -253,7 +253,7 @@ class MongoDBStore(BaseStore):
     # ============================================================
 
     def batch(self, ops: Sequence[Op]) -> list[Any]:
-        """Execute the LangGraph Store operation objects in order."""
+        """按顺序执行 LangGraph Store 操作对象。"""
         results = []
         for op in ops:
             if isinstance(op, GetOp):
@@ -329,7 +329,7 @@ class MongoDBStore(BaseStore):
 
     @staticmethod
     def _doc_to_search_item(doc: dict) -> SearchItem:
-        """Convert one MongoDB document into the BaseStore search result type."""
+        """把一条 MongoDB 文档转换为 BaseStore 搜索结果类型。"""
         namespace = tuple(doc.get("namespace", []))
         return SearchItem(
             namespace=namespace,
@@ -342,7 +342,7 @@ class MongoDBStore(BaseStore):
 
     @staticmethod
     def _namespace_prefix_query(prefix: tuple[str, ...]) -> dict:
-        """Match ordered namespace components stored as a MongoDB string array."""
+        """匹配 MongoDB 字符串数组中按顺序保存的命名空间组件。"""
         return {f"namespace.{index}": component for index, component in enumerate(prefix)}
 
     @staticmethod

@@ -1,4 +1,4 @@
-"""Secure publication and lookup of files created in the active sandbox."""
+"""安全发布并查询当前沙箱生成的文件。"""
 from __future__ import annotations
 
 import hashlib
@@ -11,12 +11,12 @@ from ...agent.schema import Attachment
 
 
 def default_artifact_storage_dir() -> Path:
-    """Return the one configured root for published browser artifacts."""
+    """返回浏览器附件唯一允许使用的存储根目录。"""
     return Path(os.getenv("ARTIFACT_STORAGE_DIR", "data/artifacts"))
 
 
 class ArtifactValidationError(ValueError):
-    """Raised when a sandbox artifact is outside this service's public contract."""
+    """沙箱附件不符合公开附件契约时抛出的异常。"""
 
 
 class ArtifactService:
@@ -51,14 +51,14 @@ class ArtifactService:
         title: str,
         declared_kind: str = "image",
     ) -> Attachment:
-        """Copy a validated image from the current sandbox to persistent storage."""
+        """将通过校验的图片从当前沙箱复制到持久化存储。"""
         if declared_kind not in {"image", "document"}:
             raise ArtifactValidationError("Unsupported artifact kind")
 
         source_path, mime_type = self._validate_sandbox_path(sandbox_path)
         try:
             data = sandbox.read_file_bytes(str(source_path))
-        except Exception as exc:  # sandbox implementation owns its error type
+        except Exception as exc:  # 沙箱实现负责定义底层异常类型。
             raise ArtifactValidationError("Unable to read artifact from the active sandbox") from exc
         if not isinstance(data, bytes):
             raise ArtifactValidationError("Sandbox artifact must be binary data")
@@ -91,7 +91,7 @@ class ArtifactService:
         title: str,
         declared_kind: str = "document",
     ) -> Attachment:
-        """Publish a document from the fixed local document fallback directory."""
+        """从固定的本地文档备用目录发布文件。"""
         if declared_kind != "document":
             raise ArtifactValidationError("Only local document artifacts are supported")
         try:
@@ -166,7 +166,7 @@ class ArtifactService:
         )
 
     async def open_artifact(self, artifact_id: str) -> tuple[dict, Path]:
-        """Return verified metadata and its persisted file path."""
+        """返回已验证的元数据及其持久化文件路径。"""
         try:
             normalized_id = str(UUID(artifact_id))
         except (TypeError, ValueError) as exc:
@@ -183,7 +183,7 @@ class ArtifactService:
         return metadata, path
 
     def path_for_metadata(self, metadata: dict) -> Path | None:
-        """Validate a metadata storage name before turning it into a local path."""
+        """验证元数据中的存储名后，再生成本地文件路径。"""
         storage_name = metadata.get("storage_name", "")
         if not isinstance(storage_name, str) or Path(storage_name).name != storage_name:
             return None
@@ -194,7 +194,7 @@ class ArtifactService:
         return path
 
     async def remove_thread_artifacts(self, thread_id: str) -> None:
-        """Remove exactly the published files belonging to one conversation."""
+        """只删除指定会话已发布的附件文件。"""
         artifacts = await self.metadata_repository.delete_artifacts_for_thread(thread_id)
         for metadata in artifacts:
             storage_name = metadata.get("storage_name", "")

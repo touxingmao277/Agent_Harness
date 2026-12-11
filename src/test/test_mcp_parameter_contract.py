@@ -1,4 +1,4 @@
-"""In-process FastMCP-to-ERP parameter and payload mapping tests."""
+"""进程内 FastMCP 到 ERP 的参数和请求体映射测试。"""
 import json
 import unittest
 

@@ -7,7 +7,7 @@ SandboxBackendProxy - 稳定句柄层，支持运行时热替换底层沙箱实�
 - 所有方法直接委托给 CustomOpenSandbox 的真实实现
 - replace_backend() 支持热替换（沙箱故障恢复时无缝切换）
 """
-from typing import Optional, List
+from typing import Optional
 from .custom_opensandbox import CustomOpenSandbox, ExecuteResponse
 from ..log_utils import sandbox_logger
 

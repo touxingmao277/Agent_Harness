@@ -1,3 +1,5 @@
+/** 审批卡测试：验证批准、拒绝、收起和终止交互。 */
+
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import ApprovalCard from "../ApprovalCard";

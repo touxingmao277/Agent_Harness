@@ -1,1 +1,1 @@
-"""HTTP route modules for the local test ERP."""
+"""本地测试 ERP 的 HTTP 路由模块。"""

@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 import yaml
-from typing_extensions import NotRequired, TypedDict
+from typing_extensions import NotRequired
 
 from langchain.agents.middleware import AgentMiddleware, Runtime
 from langchain.agents.middleware.types import AgentState
@@ -54,17 +54,17 @@ class HarnessPhaseState(AgentState):
     """主图完成后的唯一用户可见报告，不包含工具、子 Agent 或审查文本。"""
 
     review_origin: NotRequired[Literal["auto", "explicit"] | None]
-    """Whether the current rubric was automatically selected or explicitly supplied."""
+    """记录当前评审标准是自动选择还是由调用方明确指定。"""
 
     review_task_type: NotRequired[str | None]
-    """The business task type that selected the current automatic rubric."""
+    """记录触发自动评审标准的业务任务类型。"""
 
     force_review: NotRequired[bool]
-    """Internal-only marker for preserving an explicitly supplied rubric."""
+    """内部标记：保留调用方明确提供的评审标准。"""
 
 
 def extract_final_answer(messages: list[Any]) -> str | None:
-    """Return the terminal main-agent answer from the root state transcript."""
+    """从主图的消息记录中倒序提取最终回答，跳过仍在调用工具的消息。"""
     for message in reversed(messages or []):
         if not isinstance(message, AIMessage) or message.tool_calls:
             continue
@@ -121,30 +121,27 @@ def detect_task_type(messages: list[Any], config: dict[str, Any]) -> str:
         return "default"
 
     best_type, best_score = "default", 0
-    # Read-only order requests have different requirements from order writes.
+    # 订单只读查询与创建、修改订单的评审要求不同，先判断只读意图。
     lookup_spec = task_types.get("order_lookup")
     if isinstance(lookup_spec, dict) and "订单" in user_text:
         has_read_intent = any(kw in user_text for kw in lookup_spec.get("keywords", []))
         has_write_intent = any(kw in user_text for kw in lookup_spec.get("write_keywords", []))
         if has_read_intent and not has_write_intent:
             return "order_lookup"
-    # Status-transition requests are a narrow order operation. They must win over
-    # the generic order rubric even when the latter has more broad keyword hits.
+    # 状态推进属于更具体的订单操作，即使普通订单关键词命中更多也优先处理。
     status_spec = task_types.get("order_status")
     if isinstance(status_spec, dict):
         status_keywords = status_spec.get("keywords", [])
         if any(keyword in user_text for keyword in status_keywords):
             return "order_status"
 
-    # Inventory movements need a different review contract from stock reports.
+    # 出入库会修改库存，评审要求不同于库存报表。
     movement_spec = task_types.get("inventory_movement")
     if isinstance(movement_spec, dict):
         if any(keyword in user_text for keyword in movement_spec.get("keywords", [])):
             return "inventory_movement"
 
-    # A generic query word such as "查询" must not outrank the business
-    # domain in requests like "查询库存". Keep inventory lookups on the
-    # inventory rubric unless the request explicitly targets an order.
+    # “查询”是通用词，不能让“查询库存”误走订单评审；明确涉及订单时除外。
     inventory_spec = task_types.get("inventory")
     order_spec = task_types.get("order")
     if isinstance(inventory_spec, dict):
@@ -203,7 +200,7 @@ def build_rubric(task_type: str, config: dict[str, Any]) -> str:
 
 
 def is_reviewable_task(task_type: str, config: dict[str, Any]) -> bool:
-    """Return whether a task type may automatically activate rubric review."""
+    """只有白名单、任务定义和评审标准同时存在时，才启用自动评审。"""
     review = config.get("review", {})
     allowed = review.get("reviewable_task_types", []) if isinstance(review, dict) else []
     task_types = config.get("task_types", {})

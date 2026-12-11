@@ -1,4 +1,4 @@
-"""Tests for official-domain configuration and hostname matching."""
+"""官方域名配置和主机名匹配测试。"""
 
 import unittest
 

@@ -1,8 +1,6 @@
-"""Dependency-free public HTTP egress for isolated local skills.
+"""为隔离运行的本地 Skill 提供无第三方依赖的公网 HTTP 出口。
 
-CONNECT is an opaque TCP tunnel: TLS redirects cannot be inspected. Every new
-CONNECT is independently resolved, validated and bound to a numeric address.
-"""
+CONNECT 是不透明 TCP 隧道，无法检查 TLS 重定向。每次新连接都要独立解析、校验并绑定到数值 IP 地址。"""
 
 from __future__ import annotations
 
@@ -15,15 +13,11 @@ from urllib.parse import urljoin, urlsplit
 
 
 class EgressBlockedError(ValueError):
-    """A destination violates public_web_v1; messages contain no target data."""
+    """目标不符合 public_web_v1 出网策略；异常消息不包含目标地址信息。"""
 
 
 def _standalone_validate_resolved_ip(address) -> None:
-    """FetchPolicy.validate_resolved_ip rules for the two-file Docker image.
-
-    The image deliberately contains no project package. Keep these rules in
-    parity with FetchPolicy; the policy tests compare both implementations.
-    """
+    """供精简 Docker 镜像使用的 IP 校验规则，必须与 FetchPolicy.validate_resolved_ip 保持一致。"""
     mapped = getattr(address, "ipv4_mapped", None)
     if mapped is not None:
         _standalone_validate_resolved_ip(mapped)
@@ -53,17 +47,12 @@ def _system_resolver(hostname: str) -> tuple[str, ...]:
 
 
 async def _numeric_connector(address: str, port: int):
-    # AI_NUMERICHOST makes accidental hostname resolution impossible here.
+    # AI_NUMERICHOST 确保这里不会意外触发主机名解析。
     return await asyncio.open_connection(address, port, flags=socket.AI_NUMERICHOST)
 
 
 def _is_numeric_address_spelling(host: str) -> bool:
-    """Reject address formats accepted by network stacks but not ipaddress.
-
-    Some stacks recognize dotted hexadecimal, shortened, and integer IPv4
-    forms. They are addresses, not DNS names, even though ``ipaddress`` only
-    accepts canonical literals.
-    """
+    """拒绝网络栈可识别、但 Python ipaddress 不接受的地址写法。部分栈会接受缩写、整数或点分十六进制 IPv4，这些应作为地址拒绝而不能当 DNS 名称。"""
     numeric_component = r"(?:0x[0-9a-f]*|0[0-7]*|[0-9]+)"
     return bool(re.fullmatch(rf"{numeric_component}(?:\.{numeric_component})*", host, re.IGNORECASE))
 
@@ -85,8 +74,8 @@ class PublicWebEgressPolicy:
             raise EgressBlockedError("direct_ip_disallowed")
         if _is_numeric_address_spelling(host):
             raise EgressBlockedError("direct_ip_disallowed")
-        # Reject abbreviated, integer, hex and octal IPv4 spellings too. DNS
-        # names require a nonnumeric final label, and strict ASCII labels.
+        # 同时拒绝缩写、整数、十六进制和八进制 IPv4 写法；
+        # DNS 名称必须使用严格 ASCII 标签，末尾标签不能全为数字。
         labels = host.split(".")
         if (
             len(host) > 253
@@ -189,7 +178,7 @@ class SkillEgressProxy:
             await server.serve_forever()
 
     async def _resolve(self, function, *args):
-        # DNS must not block the event loop serving other isolated clients.
+        # DNS 查询不能阻塞为其他隔离客户端服务的事件循环。
         return await asyncio.wait_for(asyncio.to_thread(function, *args), self.IDLE_TIMEOUT_SECONDS)
 
     async def handle_connect(self, authority: str):
@@ -227,8 +216,8 @@ class SkillEgressProxy:
                     raise _RequestError("invalid_content_length")
                 lengths.append(int(value))
         if len(lengths) > 1 or any(length > self.MAX_REQUEST_BODY_BYTES or length != 0 for length in lengths):
-            # GET/HEAD/CONNECT never accept a body, even under the hard 64 KiB
-            # ceiling; rejecting the declaration avoids draining attacker data.
+            # GET、HEAD 和 CONNECT 不接受请求体，即使其小于 64 KiB 上限；
+            # 直接拒绝声明可避免继续读取攻击数据。
             raise _RequestError("request_body_disallowed")
         hosts = [value for name, value in headers if name == b"host"]
         if len(hosts) > 1:
@@ -248,12 +237,12 @@ class SkillEgressProxy:
             address = ipaddress.ip_address(peer[0])
         except (ValueError, TypeError, IndexError):
             return False
-        # The health checker uses a probe container on the internal Docker
-        # network. Loopback also supports an in-container healthcheck. The
-        # service is deployed without a published host port.
+        # 健康检查从 Docker 内部网络的探针容器访问；回环地址也支持容器内检查。
+        # 该服务部署时不向宿主机发布端口。
         return address.is_loopback or (address.is_private and not address.is_link_local and not address.is_reserved and not address.is_unspecified)
 
     async def filter_http_response(self, response: bytes, base_url: str | None = None) -> bytes:
+        """校验代理收到的响应头与重定向目标，异常响应统一转换为网关错误。"""
         head, separator, _ = response.partition(b"\r\n\r\n")
         if not separator or len(head) + 4 > self.MAX_HEADER_BYTES:
             return self._BAD_GATEWAY
@@ -331,8 +320,7 @@ class SkillEgressProxy:
                 committed = True
                 await self._relay(reader, writer, upstream_reader, upstream_writer)
                 return
-            # Malformed/unsupported URL syntax is a client error; denied DNS
-            # or nonpublic hosts remain policy errors (403).
+            # URL 格式错误属于客户端错误；DNS 被拒绝或非公网地址属于策略错误（403）。
             try:
                 parsed, _ = self.policy._url(target, forward=True)
             except EgressBlockedError as exc:
@@ -344,7 +332,7 @@ class SkillEgressProxy:
             origin = parsed.path or "/"
             if parsed.query:
                 origin += "?" + parsed.query
-            # Rebuild Host from the checked URL and discard hop-by-hop fields.
+            # 根据已校验 URL 重建 Host，并移除逐跳传输字段。
             output = [method + b" " + origin.encode("ascii") + b" HTTP/1.1", b"Host: " + parsed.netloc.encode("ascii")]
             for raw_line, (name, value) in zip(lines[1:], headers):
                 if name not in {b"host", b"connection", b"proxy-connection", b"keep-alive", b"te", b"content-length"} and not name.startswith(b"proxy-"):
@@ -366,7 +354,7 @@ class SkillEgressProxy:
             await self._write(writer, response_head)
             committed = True
             if method != b"HEAD":
-                # Only bounded chunks are retained; never accumulate a body.
+                # 只保留有上限的数据块，不累计整个响应体。
                 while True:
                     chunk = await asyncio.wait_for(upstream_reader.read(65536), self.IDLE_TIMEOUT_SECONDS)
                     if not chunk:

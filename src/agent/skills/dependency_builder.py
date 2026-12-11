@@ -1,9 +1,6 @@
-"""Build-time validation for hash-locked Python Local Skill dependencies.
+"""构建前校验本地 Skill 使用的哈希锁定 Python 依赖。
 
-Downloaded packages never supply Dockerfiles or build commands.  This module
-only validates the narrow metadata required by the server-owned builder; it
-does not execute package code, ``pip``, or Docker commands itself.
-"""
+下载包不能提供 Dockerfile 或构建命令；本模块只校验服务端构建器所需的有限元数据，不执行包代码、pip 或 Docker 命令。"""
 
 from __future__ import annotations
 
@@ -49,11 +46,11 @@ USER 65532:65532
 
 
 class LockedDependencyValidationError(ValueError):
-    """Stable rejection for unsafe or unsupported dependency declarations."""
+    """用于拒绝不安全或不支持依赖声明的稳定异常类型。"""
 
 
 class LockedDependencyDeclaration(BaseModel):
-    """The only dependency declaration accepted by the first locked profile."""
+    """首个锁定依赖能力档案唯一接受的依赖声明格式。"""
 
     model_config = ConfigDict(extra="forbid", strict=True)
 
@@ -82,7 +79,7 @@ class LockedDependencyDeclaration(BaseModel):
 
 
 class LockedDependencyManifest(BaseModel):
-    """Untrusted package declaration limited to the fixed JSON contract."""
+    """不可信 Skill 包提供的声明；只接受固定 JSON 契约中的字段。"""
 
     model_config = ConfigDict(extra="forbid", strict=True)
 
@@ -147,7 +144,7 @@ class LockedDependencyManifest(BaseModel):
 
 @dataclass(frozen=True)
 class LockedDependencyBundle:
-    """Validated, build-safe input for a server-owned image builder."""
+    """经过校验、可安全交给服务端镜像构建器的输入。"""
 
     manifest: LockedDependencyManifest
     lockfile_path: Path
@@ -159,7 +156,7 @@ class LockedDependencyBundle:
 
 @dataclass(frozen=True)
 class LockedDependencyBuildArtifact:
-    """Immutable runtime image and lockfile binding produced by a builder."""
+    """由构建器生成的不可变运行镜像与锁文件绑定记录。"""
 
     runtime_image_digest: str
     lockfile_hash: str
@@ -172,7 +169,7 @@ class LockedDependencyBuildArtifact:
 
 
 class LockedDependencyBuilder(Protocol):
-    """Server-owned builder; packages never provide a build command."""
+    """服务端拥有的构建器；Skill 包不能提供或指定构建命令。"""
 
     async def build(
         self,
@@ -185,7 +182,7 @@ class LockedDependencyBuilder(Protocol):
 
 @dataclass(frozen=True)
 class LockedDependencyBuildConfig:
-    """Explicit server configuration for the offline locked-dependency builder."""
+    """离线锁定依赖构建器的显式服务端配置。"""
 
     enabled: bool = False
     base_image: str = ""
@@ -213,7 +210,7 @@ def _docker_client():
 
 
 class DockerLockedDependencyBuilder:
-    """Build a dependency image from an offline, server-owned wheelhouse only."""
+    """只从离线且由服务端管理的 wheelhouse 构建依赖镜像。"""
 
     def __init__(self, *, config: LockedDependencyBuildConfig, client_factory=_docker_client) -> None:
         self._config = config
@@ -236,9 +233,8 @@ class DockerLockedDependencyBuilder:
         bundle: LockedDependencyBundle,
         package_hash: str,
     ) -> LockedDependencyBuildArtifact:
-        # Reparse immediately before copying so a post-preflight filesystem
-        # change cannot become a Docker build input. Adapter bundles are
-        # likewise re-derived only from the reviewed server-owned directory.
+        # 复制前重新解析，防止预检后的文件变化进入 Docker 构建输入。
+        # 适配器包也只能从已审核的服务端目录重新生成。
         if bundle.adapter_hash is None:
             verified = parse_locked_dependency_bundle(skill_root)
         else:
@@ -315,7 +311,7 @@ class DockerLockedDependencyBuilder:
 
 
 def parse_locked_dependency_bundle(skill_root: Path) -> LockedDependencyBundle:
-    """Validate a staged package without executing code or invoking Docker."""
+    """校验已暂存的包，不执行包内代码，也不启动 Docker。"""
 
     root = skill_root.resolve(strict=True)
     _reject_build_scripts(root)
@@ -356,7 +352,7 @@ def parse_locked_dependency_bundle(skill_root: Path) -> LockedDependencyBundle:
 
 
 def parse_adapter_dependency_bundle(adapter) -> LockedDependencyBundle:
-    """Create a build bundle from reviewed server-owned adapter files only."""
+    """只使用服务端已审核的适配器文件创建构建输入。"""
 
     root = adapter.root.resolve(strict=True)
     from .adapters.registry import hash_adapter_tree
@@ -420,7 +416,7 @@ def _parse_requirements(content: bytes) -> tuple[str, ...]:
 
 
 def _parse_requirement_hashes(content: bytes) -> tuple[tuple[str, tuple[str, ...]], ...]:
-    """Return each normalized requirement and lockfile-authorized artifact hashes."""
+    """返回规范化后的依赖项及锁文件授权的构件哈希。"""
 
     entries: list[tuple[str, tuple[str, ...]]] = []
     for raw_line in content.decode("utf-8", errors="strict").splitlines():
@@ -444,7 +440,7 @@ def _select_wheels(
     requirements: tuple[str, ...],
     allowed_hashes: dict[str, tuple[str, ...]],
 ) -> tuple[Path, ...]:
-    """Select exact regular wheel artifacts without consulting indexes or URLs."""
+    """只选择明确匹配的普通 wheel 文件，不访问软件索引或 URL。"""
 
     try:
         entries = list(wheelhouse.iterdir())

@@ -1,5 +1,6 @@
 "use client";
 
+/** 会话历史列表，展示加载、空状态和删除错误。 */
 import { Conversation } from "@/lib/types";
 import HistoryItem from "./HistoryItem";
 

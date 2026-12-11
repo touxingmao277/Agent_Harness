@@ -16,7 +16,6 @@ import io
 import zipfile
 import tarfile
 import httpx
-import shutil
 import threading
 import yaml
 from pathlib import Path
@@ -31,19 +30,19 @@ from ..skills.router import SkillRequestClassificationError, SkillRequestRouter
 from ..web.contracts import FetchResponse
 from ..web.service import WebService
 
-# Skills 目录：项目根/src/skills
+# Skill 目录：项目根目录下的 src/skills。
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 SKILLS_DIR = PROJECT_ROOT / "src" / "skills"
 
 
 def get_web_service() -> WebService:
-    """Construct the guarded Web service when a non-legacy mode needs it."""
+    """非 legacy 模式需要时构造受控网页服务。"""
 
     return WebService()
 
 
 def _run_async(coroutine):
-    """Run an async provider from a sync LangChain tool, including event loops."""
+    """在同步 LangChain 工具中运行异步提供方，并处理当前已有事件循环的场景。"""
 
     try:
         asyncio.get_running_loop()
@@ -67,7 +66,7 @@ def _run_async(coroutine):
 
 
 def _stage_local_skill_compat(url: str, skill_name: str) -> str:
-    """Keep the legacy tool name while using the controlled staging lifecycle."""
+    """保留旧工具名称，但转交给受控暂存生命周期处理。"""
 
     from .local_skill import stage_local_skill
 
@@ -84,7 +83,7 @@ def _strip_html(html: str) -> str:
 
 
 def render_fetch_for_agent(response: FetchResponse) -> str:
-    """Render guarded fetch output with a visible trust boundary."""
+    """格式化受控抓取结果，并明确标示内容信任边界。"""
 
     if response.status == "success":
         lines = [
@@ -115,7 +114,7 @@ def render_fetch_for_agent(response: FetchResponse) -> str:
 
 
 def _legacy_web_fetch(url: str, max_chars: int) -> str:
-    """The original direct fetch implementation retained for legacy/shadow modes."""
+    """保留旧版直接抓取实现，仅供 legacy 和 shadow 模式使用。"""
 
     try:
         response = httpx.get(
@@ -187,7 +186,7 @@ def web_fetch(url: str, max_chars: int = 8000) -> str:
 
 
 # ============================================================
-# Skill 安装（沙箱安全隔离）
+# Skill 暂存与安装入口（受沙箱安全边界保护）。
 # 流程图：下载 → 沙箱验证 → 通过 → 安装到正式环境
 #         ↓ 失败
 #       清理沙箱临时文件 + 返回错误
@@ -474,7 +473,7 @@ def install_skill(url: str, skill_name: str = "") -> str:
     skill_name = re.sub(r"[^\w\-]", "_", skill_name)
 
     try:
-        # Step 1: 下载文件到内存
+        # 第一步：将文件下载到内存。
         response = httpx.get(
             url,
             follow_redirects=True,  # 自动跟随重定向
@@ -494,13 +493,13 @@ def install_skill(url: str, skill_name: str = "") -> str:
         if not validation.valid:
             return "Skill 包校验失败: SKILL.md、归档路径或文件安全规则不符合要求，未写入沙箱。"
 
-        # Package bytes have passed pure in-memory validation before any side effect.
+        # 包字节已通过纯内存校验，之后才允许产生外部副作用。
         from ..backends.sandbox_holder import get_sandbox
         sandbox = get_sandbox()
         if sandbox is None:
             return "错误: 沙箱不可用，无法安全安装 Skill"
 
-        # Step 2: 在 Python 中解压，获取文件映射
+        # 第二步：在 Python 中解压并获取文件映射。
         # 在沙箱中创建临时目录用于验证
         sandbox_tmp = f"/tmp/_skill_install_{skill_name}"
 
@@ -531,7 +530,7 @@ def install_skill(url: str, skill_name: str = "") -> str:
             sandbox.execute(f"rm -rf {sandbox_tmp} 2>/dev/null || true")
             return "错误: 未找到 SKILL.md，安装取消"
 
-        # Step 3: 上传文件到沙箱验证
+        # 第三步：上传文件到沙箱验证。
         sandbox.execute(f"mkdir -p {sandbox_tmp}/skill")
         for rel_path, content in files_dict.items():
             clean_path = rel_path[len(skill_prefix):] if rel_path.startswith(skill_prefix) else rel_path
@@ -539,14 +538,14 @@ def install_skill(url: str, skill_name: str = "") -> str:
                 continue
             sandbox.write_file(f"{sandbox_tmp}/skill/{clean_path}", content)
 
-        # Step 4: 在沙箱中验证文件完整性
+        # 第四步：在沙箱中验证文件完整性。
         valid, err_msg, sandbox_files = _validate_skill_in_sandbox(sandbox, skill_name, f"{sandbox_tmp}/skill")
         if not valid:
             # 验证失败，清理沙箱临时文件
             sandbox.execute(f"rm -rf {sandbox_tmp}")
             return f"沙箱验证失败: {err_msg}（已清理沙箱临时文件，未影响宿主机）"
 
-        # Step 5: 验证通过 → 从沙箱复制到宿主机 + 沙箱正式目录
+        # 第五步：验证通过后复制到宿主机和沙箱正式目录。
         sandbox_verify_dir = f"{sandbox_tmp}/skill"
         host_skills_dir = Path(SKILLS_DIR)
         host_skills_dir.mkdir(parents=True, exist_ok=True)
@@ -563,8 +562,7 @@ def install_skill(url: str, skill_name: str = "") -> str:
             except Exception as e:
                 agent_logger.warning(f"Failed to write to sandbox skills dir: {e}")
 
-        # Dependencies are deliberately not installed here.  They remain part
-        # of the preview and must pass the later confirmed preflight flow.
+        # 此处不安装依赖；依赖信息保留在预览中，等待后续确认和预检。
 
         # 清理沙箱临时文件（释放临时空间）
         sandbox.execute(f"rm -rf {sandbox_tmp}")
@@ -663,40 +661,3 @@ def _is_archive(url: str, content_type: str) -> bool:
             return False
         return True
     return False
-
-
-def _install_dependencies(skill_dir: Path):
-    """安装 Skill 的 Python 依赖（优先在沙箱内安装，不回退到宿主机）"""
-    # 检查 requirements.txt 是否存在
-    req_file = skill_dir / "requirements.txt"
-    if not req_file.exists():
-        return
-
-    # 尝试在沙箱内安装依赖
-    try:
-        from ..backends.sandbox_holder import get_sandbox
-        sandbox = get_sandbox()
-        if sandbox is not None:
-            # 读取 requirements.txt 内容
-            req_content = req_file.read_text(encoding="utf-8")
-            # 将内容写入沙箱临时文件
-            sandbox_req = f"/skills/requirements_{skill_dir.name}.txt"
-            sandbox.write_file(sandbox_req, req_content)
-            # 在沙箱中执行 pip install
-            result = sandbox.execute(f"pip install -r {sandbox_req} -q", timeout=120)
-            # 清理沙箱临时文件
-            sandbox.execute(f"rm -f {sandbox_req}")
-            if result.exit_code == 0:
-                agent_logger.info(f"Skill dependencies installed in sandbox from {req_file}")
-            else:
-                agent_logger.warning(f"Sandbox dependency install failed: {result.output[:200]}")
-            return
-    except Exception as e:
-        agent_logger.warning(f"Sandbox dependency install error: {e}")
-
-    # 如果沙箱不可用，仅记录警告，不在宿主机安装依赖
-    # 这样做是为了保持宿主机环境清洁，依赖会在沙箱准备好时安装
-    agent_logger.warning(
-        f"Sandbox unavailable, skipping dependency installation for {req_file}. "
-        "Dependencies will be installed when sandbox is ready."
-    )

@@ -1,4 +1,4 @@
-"""Deterministic demonstration data for repeatable ERP integration tests."""
+"""用于重复运行 ERP 集成测试的确定性演示数据。"""
 from datetime import datetime
 from decimal import Decimal
 
@@ -21,7 +21,7 @@ PART_NAMES = [
 
 
 def reset_database(session: Session) -> None:
-    """Replace all business records with the same fixed dataset."""
+    """使用相同的固定数据集替换所有业务记录。"""
     for model in (PurchaseOrderDetail, Inventory, PurchaseOrder, Part, Supplier):
         session.execute(delete(model))
     session.flush()

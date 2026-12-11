@@ -1,4 +1,8 @@
-"""Orchestration for structured Web search, fetch, and evidence bundles."""
+"""编排网页检索、正文抓取和证据汇总。
+
+本模块根据配置选择搜索和抓取提供方，将候选网页标记为是否匹配官方域名，
+最多抓取三个来源，再交给证据策略生成限制说明。提供方可以注入，方便测试。
+"""
 
 from urllib.parse import urlsplit
 
@@ -13,7 +17,7 @@ from .providers.bocha import BochaWebSearchProvider
 
 
 def build_default_provider_registry(settings: WebCapabilitySettings) -> ProviderRegistry:
-    """Build only built-in providers; external search remains opt-in."""
+    """构造内置提供方注册表；实际使用哪一种由配置决定。"""
 
     return ProviderRegistry(
         search_providers={
@@ -36,7 +40,7 @@ def build_default_provider_registry(settings: WebCapabilitySettings) -> Provider
 
 
 class WebService:
-    """Provide one structured boundary for evidence-aware Web operations."""
+    """为搜索、抓取和证据汇总提供统一的结构化入口。"""
 
     def __init__(
         self,
@@ -76,11 +80,13 @@ class WebService:
         return await provider.fetch(url, max_chars=max_chars)
 
     async def build_evidence(self, request: SearchRequest) -> EvidenceBundle:
+        """搜索候选来源、抓取正文，并生成可供回答使用的证据包。"""
         search_response = await self.search(request)
         limitations = list(search_response.warnings)
         if request.intent in {"latest", "official"} and not self.settings.official_domains:
             limitations.append("official_domain_policy_unconfigured")
 
+        # 官方域名匹配基于配置，不把搜索结果自称的“官方”视为认证。
         annotated_sources = [
             source.model_copy(
                 update={
@@ -92,6 +98,7 @@ class WebService:
             )
             for source in search_response.results
         ]
+        # 优先抓取官方来源，同时限制请求数量，避免一次查询耗时过长。
         sources = sorted(
             annotated_sources,
             key=lambda source: not source.official_domain_match,
@@ -112,6 +119,7 @@ class WebService:
                 )
             )
 
+        # 保留每次抓取状态，供证据策略说明失败和时效性限制。
         bundle = EvidenceBundle(
             query=request.query,
             provider=search_response.provider,

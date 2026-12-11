@@ -1,6 +1,7 @@
-"""
-环境变量加载工具
-从项目根目录 .env 文件加载环境变量到 os.environ
+"""集中读取项目运行配置。
+
+模块首次导入时加载项目根目录的 `.env`。已有进程环境变量优先，
+因此部署环境可以覆盖本地配置；修改 `.env` 后需要重启进程。
 """
 import os
 from pathlib import Path
@@ -29,7 +30,7 @@ def get_env_int(key: str, default: int = 0) -> int:
 
 
 def get_env_bool(key: str, default: bool = False) -> bool:
-    """Read a strict boolean environment variable and fail closed on bad input."""
+    """严格解析布尔环境变量；遇到无法识别的值时抛错，避免误启用功能。"""
     raw = os.getenv(key)
     if raw is None:
         return default
@@ -43,4 +44,3 @@ def get_env_bool(key: str, default: bool = False) -> bool:
 
 # 模块加载时自动加载 .env
 load_env()
-#加载进去之后可以直接通过 os.getenv(key, default) 获取 key是键  default是默认值

@@ -1,4 +1,4 @@
-"""Fail-closed prerequisite checks, without running third-party Skill code."""
+"""以失败即关闭方式检查运行前置条件，不运行第三方 Skill 代码。"""
 from __future__ import annotations
 
 import json
@@ -18,8 +18,8 @@ class RuntimeHealth:
     diagnostic_code: str | None = None
 
 
-# This is project-owned, fixed code; neither Skill manifests nor Agent inputs
-# can supply probe commands. Disable inherited proxies and HTTP redirects.
+# 这是项目自有的固定探针代码；Skill 清单和 Agent 输入不能提供探针命令。
+# 禁用继承的代理和 HTTP 重定向。
 _PROBE = """
 import json, sys, urllib.request
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -35,16 +35,17 @@ with opener.open(sys.argv[1], timeout=5) as response:
 
 
 class LocalSkillRuntimeHealth:
-    """Only local images and an inspected private-network probe are used.
+    """健康检查只使用本地镜像和经过检查的私有网络探针。
 
-    Inject a Docker SDK-compatible client for deterministic tests. No host HTTP
-    client is used: the health request must originate inside the private network.
+    可注入兼容 Docker SDK 的客户端以便确定性测试。探针请求必须从私有网络内部发出，
+    不使用宿主机 HTTP 客户端。
     """
 
     def __init__(self, docker_client=None):
         self._client = docker_client
 
     def check(self, config: LocalSkillRuntimeConfig) -> RuntimeHealth:
+        """检查 Docker、固定镜像和隔离网络探针，失败时返回安全诊断码。"""
         if not config.configured:
             return RuntimeHealth(False, "sandbox_unavailable", "runtime_config_invalid")
         try:
@@ -107,8 +108,8 @@ class LocalSkillRuntimeHealth:
                 or set(proxy.attrs.get("NetworkSettings", {}).get("Networks", {})) != expected_proxy_networks
             ):
                 return RuntimeHealth(False, "network_policy_unavailable", "proxy_container_invalid")
-            # Create before start so network membership is checked before code
-            # executes. No mounts, project files, credentials or Skill inputs.
+            # 在启动前创建并检查网络成员关系，确保代码执行前已完成边界校验。
+            # 不挂载项目文件、凭据或 Skill 输入。
             probe_name = f"erp-skill-health-{uuid4().hex}"
         except Exception:
             return RuntimeHealth(False, "network_policy_unavailable", "proxy_container_invalid")

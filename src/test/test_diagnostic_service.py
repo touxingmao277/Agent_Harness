@@ -1,8 +1,7 @@
-"""Basic diagnostics are bounded, read-only and explicit about unknown state."""
+"""基础诊断必须有界、只读，并明确标记未知状态。"""
 
 import asyncio
 import unittest
-from datetime import datetime, timezone
 
 from src.api_view.services.diagnostic_service import DiagnosticService, create_basic_diagnostics
 

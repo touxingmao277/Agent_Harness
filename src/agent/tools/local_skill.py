@@ -1,4 +1,4 @@
-"""Controlled Agent tools for staging and activating local Skill packages."""
+"""用于暂存和激活本地 Skill 包的受控 Agent 工具。"""
 
 from __future__ import annotations
 
@@ -93,11 +93,10 @@ def _lifecycle_service() -> LocalSkillLifecycleService:
 
 
 def _skill_registry() -> SkillRegistry:
-    """Create a short-lived Mongo registry session for a synchronous tool call.
+    """为一次同步工具调用创建短生命周期 Mongo 注册表会话。
 
-    The FastAPI application uses Motor on its own event loop. Structured tool
-    functions can run under a different loop, so they must not reuse that
-    global client or Motor raises a cross-loop Future error.
+    FastAPI 的 Motor 客户端绑定到应用事件循环，而结构化工具可能运行在其他循环，
+    因此不能复用全局客户端，否则会触发跨循环 Future 错误。
     """
 
     from motor.motor_asyncio import AsyncIOMotorClient
@@ -111,7 +110,7 @@ def _skill_registry() -> SkillRegistry:
 
 
 def _close_skill_registry(registry: SkillRegistry) -> None:
-    """Close only the ephemeral client created by `_skill_registry`."""
+    """只关闭 `_skill_registry` 为本次同步调用创建的临时客户端。"""
 
     client = getattr(registry, "_local_skill_mongo_client", None)
     if client is not None:
@@ -137,9 +136,8 @@ def _local_skill_executor(*, runtime_image: str | None = None) -> LocalSkillExec
         runtime_config = replace(runtime_config, image=runtime_image)
     runtime = _UnavailableRuntime()
     if settings.local_skill_execution_enabled and runtime_config.configured:
-        # Construction is deliberately lazy: the active executable registry is
-        # checked before the runtime probe can create its short-lived health
-        # container. The runtime rechecks health immediately before execution.
+        # 延迟构造运行时：先检查可执行注册表，再允许健康探针创建短生命周期容器。
+        # 运行时会在真正执行前再次检查健康状态。
         runtime = DockerIsolatedSkillRuntime(config=runtime_config)
     return LocalSkillExecutor(
         settings=LocalSkillRuntimeSettings(
@@ -172,27 +170,31 @@ def _operation(*, operation_type: str, status: str, summary: str, skill_ref: str
     }
 
 
+def _submit_audit_event(context, event_type: str, status: str, fields=None) -> None:
+    """过滤可选审计字段并提交事件；审计故障不得改变 Skill 工具结果。"""
+    try:
+        from ...api_view.services.audit_service import get_active_writer
+
+        writer = get_active_writer()
+        if writer is not None:
+            from ..audit_contracts import filter_optional_audit_fields
+
+            safe_fields = filter_optional_audit_fields(fields or {})
+            writer.submit(build_audit_event(context, event_type, status, fields=safe_fields))
+    except Exception:
+        pass
+
+
 def _audit_stage(function):
-    """Correlate the whole synchronous entry, including validation failures."""
+    """关联整个同步操作入口，包括发生校验失败的情况。"""
     @wraps(function)
     def wrapped(*args, **kwargs):
         context = OperationContext.create(_thread_id_from_config(kwargs.pop("config", None)), None)
-
-        def submit(event_type, status, fields=None):
-            try:
-                from ...api_view.services.audit_service import get_active_writer
-                writer = get_active_writer()
-                if writer is not None:
-                    from ..audit_contracts import filter_optional_audit_fields
-                    writer.submit(build_audit_event(context, event_type, status, fields=filter_optional_audit_fields(fields or {})))
-            except Exception:
-                pass
-
-        submit("stage_started", "started")
+        _submit_audit_event(context, "stage_started", "started")
         try:
             content, artifact = function(*args, _audit_fields_callback=lambda fields: setattr(context, "_stage_fields", fields), **kwargs)
         except BaseException:
-            submit("stage_failed", "failed")
+            _submit_audit_event(context, "stage_failed", "failed")
             raise
         operation = artifact.get("skill_operation")
         if isinstance(operation, dict):
@@ -201,33 +203,26 @@ def _audit_stage(function):
             fields = dict(getattr(context, "_stage_fields", {}))
             if not success and operation.get("error_id"):
                 fields["error_id"] = operation["error_id"]
-            submit("stage_succeeded" if success else "stage_failed", "succeeded" if success else "failed", fields)
+            _submit_audit_event(context, "stage_succeeded" if success else "stage_failed", "succeeded" if success else "failed", fields)
         else:
-            submit("stage_failed", "failed")
+            _submit_audit_event(context, "stage_failed", "failed")
         return content, artifact
     wrapped.__signature__ = inspect.signature(function).replace(parameters=[p for p in inspect.signature(function).parameters.values() if p.name != "_audit_fields_callback"])
     return wrapped
 
 
 def _audit_lifecycle(start_event: str, success_statuses: set[str]):
+    """包装 Skill 生命周期工具，按结果写入统一审计事件并保留原签名。"""
     def decorator(function):
         @wraps(function)
         def wrapped(*args, **kwargs):
+            # 将同一操作的开始与结果事件关联到单个审计编号。
             context = OperationContext.create(_thread_id_from_config(kwargs.pop("config", None)), None)
-            def submit(event_type, status, fields=None):
-                try:
-                    from ...api_view.services.audit_service import get_active_writer
-                    writer = get_active_writer()
-                    if writer is not None:
-                        from ..audit_contracts import filter_optional_audit_fields
-                        writer.submit(build_audit_event(context, event_type, status, fields=filter_optional_audit_fields(fields or {})))
-                except Exception:
-                    pass
-            submit(start_event, "started")
+            _submit_audit_event(context, start_event, "started")
             try:
                 content, artifact = function(*args, **kwargs)
             except BaseException:
-                submit(start_event.replace("_started", "_failed"), "failed")
+                _submit_audit_event(context, start_event.replace("_started", "_failed"), "failed")
                 raise
             operation = artifact.get("skill_operation") if isinstance(artifact, dict) else None
             if isinstance(operation, dict):
@@ -238,30 +233,23 @@ def _audit_lifecycle(start_event: str, success_statuses: set[str]):
                     for key in ("error_id", "error_code", "diagnostic_code", "next_action")
                     if not ok and operation.get(key) is not None
                 }
-                submit(start_event.replace("_started", "_succeeded" if ok else "_failed"), "succeeded" if ok else "failed", fields)
+                _submit_audit_event(context, start_event.replace("_started", "_succeeded" if ok else "_failed"), "succeeded" if ok else "failed", fields)
             return content, artifact
         return wrapped
     return decorator
 
 
 def _audit_run(function):
+    """包装 Skill 执行工具，记录请求、执行状态及清理结果。"""
     @wraps(function)
     def wrapped(*args, **kwargs):
+        # 执行失败与清理失败分别记录，避免把未完成的沙箱操作记为成功。
         context = OperationContext.create(_thread_id_from_config(kwargs.pop("config", None)), None)
-        def submit(event_type, status, fields=None):
-            try:
-                from ...api_view.services.audit_service import get_active_writer
-                writer = get_active_writer()
-                if writer is not None:
-                    from ..audit_contracts import filter_optional_audit_fields
-                    writer.submit(build_audit_event(context, event_type, status, fields=filter_optional_audit_fields(fields or {})))
-            except Exception:
-                pass
-        submit("run_requested", "started")
+        _submit_audit_event(context, "run_requested", "started")
         try:
             content, artifact = function(*args, _audit_context=context, **kwargs)
         except BaseException:
-            submit("run_failed", "failed")
+            _submit_audit_event(context, "run_failed", "failed")
             raise
         operation = artifact.get("skill_operation") if isinstance(artifact, dict) else None
         if isinstance(operation, dict):
@@ -272,11 +260,11 @@ def _audit_run(function):
             if execution and execution.cleanup_status == "failed":
                 operation["diagnostic_code"] = "cleanup_failed"
             if operation.get("status") == "succeeded":
-                submit("run_succeeded", "succeeded")
+                _submit_audit_event(context, "run_succeeded", "succeeded")
             elif getattr(context, "_runtime_requested", False):
-                submit("run_failed", "failed", {key: operation[key] for key in ("error_id", "error_code", "diagnostic_code", "next_action", "execution_status") if operation.get(key) is not None})
+                _submit_audit_event(context, "run_failed", "failed", {key: operation[key] for key in ("error_id", "error_code", "diagnostic_code", "next_action", "execution_status") if operation.get(key) is not None})
             else:
-                submit("run_rejected", "failed", {key: operation[key] for key in ("error_id", "error_code", "diagnostic_code", "next_action") if operation.get(key) is not None})
+                _submit_audit_event(context, "run_rejected", "failed", {key: operation[key] for key in ("error_id", "error_code", "diagnostic_code", "next_action") if operation.get(key) is not None})
         return content, artifact
     wrapped.__signature__ = inspect.signature(function).replace(parameters=[p for p in inspect.signature(function).parameters.values() if p.name != "_audit_context"])
     return wrapped
@@ -379,9 +367,8 @@ def activate_local_skill(skill_id: str, version: str, confirmed: bool = False, *
     if outcome.status != "active":
         operation["error_id"] = audit_context._activation_error_id
     if outcome.status == "active":
-        # Rebuilding inside a running tool call could invalidate the current
-        # graph. Mark the loader stale so the next conversation gets only the
-        # registry-approved active version.
+        # 在运行中的工具调用里重建可能使当前图失效；先标记加载器过期，
+        # 下一轮再加载注册表批准的活动版本。
         from ...api_view.agent_loader import agent_loader
 
         agent_loader.mark_skill_registry_changed()
@@ -557,7 +544,7 @@ def load_local_skill_resource(skill_id: str, relative_path: str, *, config: Runn
 
 
 def _to_web_evidence(*, query: str, skill_id: str, output) -> dict | None:
-    """Apply the project public-Web policy before exposing untrusted sources."""
+    """展示不可信来源前先应用项目的公网来源策略。"""
 
     policy = FetchPolicy()
     sources: list[dict] = []

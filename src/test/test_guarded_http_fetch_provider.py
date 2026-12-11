@@ -1,4 +1,4 @@
-"""Network-free tests for the guarded HTTP fetch provider."""
+"""受控 HTTP 抓取提供方的无网络测试。"""
 
 import unittest
 from contextlib import asynccontextmanager

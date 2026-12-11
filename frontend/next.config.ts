@@ -1,3 +1,4 @@
+/** Next.js 配置：将前端 API 路径转发到可配置的后端地址。 */
 import type { NextConfig } from "next";
 
 const apiBaseUrl =

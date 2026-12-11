@@ -1,8 +1,6 @@
-"""Prepare immutable images for the managed Local Skill topology.
+"""为受控本地 Skill 网络拓扑准备不可变镜像。
 
-The module deliberately exposes a small Docker-client adapter surface so the
-validation and cleanup contract can be tested without a daemon.
-"""
+模块暴露小型 Docker 客户端适配接口，以便在没有 Docker daemon 的情况下测试校验和清理流程。"""
 
 from __future__ import annotations
 
@@ -81,7 +79,7 @@ def _extract_push_digest(push_result: Any) -> str | None:
 
 
 def prepare_images(request: ImagePreparationRequest, docker_client: Any) -> ImagePreparationResult:
-    """Build and verify the proxy image using only immutable inputs."""
+    """只用不可变输入构建并验证代理镜像。"""
 
     if not _is_digest_pinned_image(request.runtime_image):
         return _invalid(request, "runtime_image_not_digest_pinned")

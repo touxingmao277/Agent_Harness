@@ -1,4 +1,4 @@
-"""Operation correlation must not change Skill authorization results."""
+"""操作关联逻辑不得改变 Skill 授权结果。"""
 
 import unittest
 import asyncio
@@ -12,6 +12,31 @@ from src.agent.tools import local_skill
 
 
 class LifecycleAuditTest(unittest.TestCase):
+    def test_shared_audit_submission_preserves_allowed_fields_and_thread(self):
+        from src.agent.audit_contracts import OperationContext
+
+        class Writer:
+            def __init__(self):
+                self.events = []
+
+            def submit(self, item):
+                self.events.append(item)
+                return True
+
+        writer = Writer()
+        context = OperationContext.create("thread-audit", None)
+        with patch("src.api_view.services.audit_service.get_active_writer", return_value=writer):
+            local_skill._submit_audit_event(
+                context,
+                "run_failed",
+                "failed",
+                {"error_code": "agent_internal_error"},
+            )
+
+        self.assertEqual(len(writer.events), 1)
+        self.assertEqual(writer.events[0].thread_id, "thread-audit")
+        self.assertEqual(writer.events[0].error_code, "agent_internal_error")
+
     def test_successful_stage_records_verified_package_identity(self):
         from types import SimpleNamespace
         from src.agent.skills.lifecycle_service import LocalSkillLifecycleService, StaticSkillPreflight

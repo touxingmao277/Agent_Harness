@@ -1,4 +1,8 @@
-"""Provider protocols for the Web capability layer."""
+"""网页能力层的提供方协议。
+
+协议只描述调用方需要的异步接口，不绑定具体网络库，
+因此生产提供方和测试替身可以被注册到同一个服务中。
+"""
 
 from typing import Protocol
 
@@ -6,18 +10,18 @@ from ..contracts import FetchResponse, SearchRequest, SearchResponse
 
 
 class SearchProvider(Protocol):
-    """A provider that returns structured, citable search sources."""
+    """返回结构化、可引用搜索来源的提供方。"""
 
     name: str
 
     async def search(self, request: SearchRequest) -> SearchResponse:
-        """Run a search without relying on agent-generated source text."""
+        """执行搜索，不依赖 Agent 自行生成来源文本。"""
 
 
 class FetchProvider(Protocol):
-    """A provider that retrieves one URL under its configured safety policy."""
+    """在配置的安全策略下抓取一个 URL 的提供方。"""
 
     name: str
 
     async def fetch(self, url: str, *, max_chars: int) -> FetchResponse:
-        """Fetch bounded, external-untrusted text for a public URL."""
+        """抓取有长度限制的外部不可信文本。"""

@@ -1,9 +1,8 @@
-"""New log output must be valid JSON and omit common secret-bearing values."""
+"""新日志必须是有效 JSON，并移除常见凭据字段的值。"""
 
 import json
 import logging
 import unittest
-from io import StringIO
 
 from src.agent.log_utils import JSONFormatter
 

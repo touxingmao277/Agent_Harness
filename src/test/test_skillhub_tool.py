@@ -1,4 +1,4 @@
-"""Contract tests for the Agent-facing SkillHub tool."""
+"""面向 Agent 的 SkillHub 工具契约测试。"""
 
 import unittest
 from unittest.mock import patch

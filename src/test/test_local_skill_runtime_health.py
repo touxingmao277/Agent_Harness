@@ -1,4 +1,4 @@
-"""Deterministic health checks: only the Docker boundary is replaced."""
+"""确定性健康检查：只替换 Docker 边界。"""
 import unittest
 from dataclasses import replace
 from unittest.mock import MagicMock

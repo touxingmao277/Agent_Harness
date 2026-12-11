@@ -1,4 +1,4 @@
-"""Path-boundary tests for the legacy generated-file download endpoint."""
+"""旧版生成文件下载接口的路径边界测试。"""
 
 import tempfile
 import unittest

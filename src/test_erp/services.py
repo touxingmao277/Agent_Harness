@@ -1,4 +1,4 @@
-"""Reusable query operations for ERP route handlers."""
+"""供 ERP 路由处理器复用的查询操作。"""
 from collections.abc import Sequence
 from typing import Any, TypeVar
 

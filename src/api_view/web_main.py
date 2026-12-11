@@ -80,7 +80,7 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-# The browser UI is local-only; CORS is not an authentication mechanism.
+# 浏览器界面仅供本机使用；CORS 不是身份认证机制。
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:3000"],
@@ -115,7 +115,7 @@ async def get_artifact(
     request: Request,
     download: bool = Query(default=False),
 ):
-    """Serve a published artifact without exposing its storage location."""
+    """提供已发布附件下载，不暴露其实际存储路径。"""
     if set(request.query_params) - {"download"}:
         raise HTTPException(status_code=422, detail="Unsupported artifact query parameter")
     try:
@@ -172,7 +172,7 @@ async def health():
 
 @app.get("/health/ready")
 async def readiness(request: Request):
-    """Return a bounded readiness summary without exposing dependency details."""
+    """返回有界的就绪状态摘要，不泄露依赖服务内部信息。"""
     from fastapi.responses import JSONResponse
     from ..agent.backends.sandbox_holder import get_sandbox_state
 

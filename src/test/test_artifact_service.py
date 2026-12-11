@@ -1,5 +1,6 @@
+"""附件服务单元测试：验证元数据、文件路径和不可用附件处理。"""
+
 import unittest
-from datetime import datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import AsyncMock, patch

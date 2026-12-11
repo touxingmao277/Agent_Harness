@@ -1,1 +1,1 @@
-"""Controlled lifecycle primitives for externally supplied Skills."""
+"""外部 Skill 的受控生命周期基础类型和操作。"""

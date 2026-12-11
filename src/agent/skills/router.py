@@ -1,4 +1,4 @@
-"""Classify external Skill requests before any download or installation work."""
+"""在下载或安装之前先分类外部 Skill 请求。"""
 
 from urllib.parse import urlparse
 
@@ -6,13 +6,14 @@ from .contracts import SkillRequestType
 
 
 class SkillRequestClassificationError(ValueError):
-    """Raised for URLs that cannot be safely classified into a supported flow."""
+    """URL 无法安全分类到任何受支持流程时抛出的异常。"""
 
 
 class SkillRequestRouter:
-    """Keep bootstrap docs, catalogue entries, and packages on distinct paths."""
+    """将引导文档、目录条目和 Skill 包分别路由到不同处理流程。"""
 
     def classify(self, *, url: str, skill_name: str = "") -> SkillRequestType:
+        """依据主机名与路径把链接分流到安装说明、目录或标准包处理器。"""
         del skill_name
         if not isinstance(url, str) or not url.strip():
             raise SkillRequestClassificationError("Skill URL must not be empty")

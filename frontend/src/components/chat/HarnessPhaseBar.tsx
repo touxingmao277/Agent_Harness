@@ -1,5 +1,6 @@
 "use client";
 
+/** 展示 Harness 当前规划、执行、审查和结果阶段。 */
 import { Brain, ListChecks, Cog, SearchCheck, CheckCircle2 } from "lucide-react";
 
 interface Props {
@@ -19,7 +20,7 @@ const PHASE_ICONS: Record<string, typeof Brain> = {
 
 /**
  * Harness 工作流阶段指示器
- * Only the phase confirmed by the server is represented.
+ * 仅展示服务端确认的执行阶段。
  */
 export default function HarnessPhaseBar({ phase, phaseLabel, visible, streaming = false }: Props) {
   if (!visible || phase === "idle") return null;

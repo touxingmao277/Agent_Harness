@@ -1,4 +1,4 @@
-"""Confirmed, isolated preflight checks for staged Skill packages."""
+"""用户确认后，对已暂存 Skill 包执行隔离预检。"""
 
 from dataclasses import dataclass
 from typing import Any, Callable
@@ -10,7 +10,7 @@ from .contracts import SkillRecord
 
 @dataclass(frozen=True)
 class PreflightPolicy:
-    """Restrictions required for a throwaway Skill validation environment."""
+    """一次性 Skill 校验环境必须满足的安全限制。"""
 
     network_mode: str = "none"
     mount_existing_skills: bool = False
@@ -40,12 +40,13 @@ class PreflightResult(BaseModel):
 
 
 class SkillPreflight:
-    """Run only non-executing environment checks after explicit confirmation."""
+    """只有明确确认后才执行不运行包代码的环境检查。"""
 
     def __init__(self, sandbox_factory: Callable[..., Any] | None = None) -> None:
         self._sandbox_factory = sandbox_factory
 
     async def run(self, record: SkillRecord, *, confirmed: bool) -> PreflightResult:
+        """确认后仅检查临时隔离环境，不导入或运行待审查的 Skill 包。"""
         if not confirmed:
             return PreflightResult.failed(
                 "Skill 预检需要用户确认。",

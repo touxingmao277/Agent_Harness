@@ -1,5 +1,9 @@
 "use client";
 
+/**
+ * 人工审批卡片：展示待执行的订单字段，并允许批准、拒绝或收起详情。
+ * 关闭按钮复用拒绝回调，提交期间禁用操作，避免重复提交审批决定。
+ */
 import { useState } from "react";
 import { ShieldCheck, Check, X, ChevronDown, ChevronUp } from "lucide-react";
 import { InterruptData } from "@/lib/types";

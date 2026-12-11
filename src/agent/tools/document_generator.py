@@ -13,7 +13,6 @@
 - 数据导出 → JSON
 - 会议纪要 → Markdown / HTML
 """
-import os
 import json
 import csv
 import io
@@ -26,7 +25,7 @@ from xml.sax.saxutils import escape
 from langchain_core.tools import tool
 
 from ..log_utils import agent_logger
-from ..backends.sandbox_holder import get_sandbox, has_sandbox
+from ..backends.sandbox_holder import get_sandbox
 
 # 沙箱内输出目录
 SANDBOX_OUTPUT_DIR = "/workspace/output"
@@ -57,7 +56,7 @@ def generate_document(
         filename: 文件名（不含扩展名，默认自动生成）
 
     Returns:
-        Generated file result and a structured artifact reference for automatic chat attachment.
+        返回生成结果和结构化附件引用，供聊天响应自动附加文件。
     """
     if not isinstance(title, str) or not title.strip():
         return "Error: title must not be empty", None
@@ -295,7 +294,7 @@ def generate_table_report(
     rows: str,
     format: str = "markdown",
 ) -> tuple[str, dict | None]:
-    """生成表格报告（支持 Markdown / HTML / CSV 格式）。
+    """生成表格报告（支持 Markdown / HTML / CSV / Excel 工作簿）。
 
     专门用于将结构化数据（如供应商列表、零部件清单、订单明细）
     输出为格式化的表格文件。
@@ -304,10 +303,10 @@ def generate_table_report(
         title: 报告标题
         headers: 表头 JSON 数组字符串，如 ["供应商", "价格", "评分"]
         rows: 数据行 JSON 二维数组字符串，如 [["博世", 25.5, "A"], ["电装", 28.0, "B"]]
-        format: 输出格式（markdown/html/csv），默认 markdown
+        format: 输出格式（markdown/html/csv/excel/xlsx），默认 markdown
 
     Returns:
-        Generated file result and a structured artifact reference for automatic chat attachment.
+        返回生成结果和结构化附件引用，供聊天响应自动附加文件。
     """
     if not isinstance(title, str) or not title.strip():
         return "Error: title must not be empty", None
@@ -354,7 +353,7 @@ def generate_table_report(
 
 
 def _build_xlsx(headers: list, rows: list, title: str) -> bytes:
-    """Build a minimal standards-compliant XLSX workbook without optional packages."""
+    """不依赖可选库，构造符合标准的最小 XLSX 工作簿。"""
     values = [headers, *rows]
     sheet_rows = []
     for row_index, row in enumerate(values, start=1):

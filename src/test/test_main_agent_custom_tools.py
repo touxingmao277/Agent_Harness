@@ -1,4 +1,4 @@
-"""The main Agent must expose the controlled SkillHub tool."""
+"""主 Agent 必须注册受控 SkillHub 工具。"""
 
 import unittest
 

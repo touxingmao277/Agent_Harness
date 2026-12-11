@@ -1,4 +1,4 @@
-"""Validate untrusted Skill archives entirely in memory without executing them."""
+"""在内存中完整校验不可信 Skill 压缩包，不执行包内代码，也不写入文件系统。"""
 
 import io
 import re
@@ -123,7 +123,7 @@ def _skill_root(files: dict[str, bytes]) -> tuple[str, str] | None:
 
 
 def validate_package_bytes(data: bytes, *, source_url: str) -> PackageValidationResult:
-    """Validate a package without filesystem writes, subprocesses, or pip calls."""
+    """校验压缩包，不写文件、不启动子进程，也不调用 pip。"""
 
     if not isinstance(data, (bytes, bytearray)) or not data:
         return _invalid()

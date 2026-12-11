@@ -1,4 +1,4 @@
-"""Lifecycle tests for staged local Skill packages."""
+"""已暂存本地 Skill 包生命周期测试。"""
 
 import hashlib
 import tempfile

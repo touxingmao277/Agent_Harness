@@ -1,4 +1,4 @@
-"""Lifecycle tests for the trusted Skill registry."""
+"""可信 Skill 注册表生命周期测试。"""
 
 import unittest
 

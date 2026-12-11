@@ -1,4 +1,4 @@
-"""Pure in-memory package validation tests for untrusted Skill archives."""
+"""不可信 Skill 压缩包的纯内存校验测试。"""
 
 import io
 import unittest

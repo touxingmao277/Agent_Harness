@@ -1,4 +1,4 @@
-"""Contract tests for the Bocha structured Web Search provider."""
+"""博查结构化网页搜索提供方契约测试。"""
 
 import json
 import unittest

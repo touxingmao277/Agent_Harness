@@ -1,3 +1,4 @@
+/* 工作台全局样式、主题变量及基础排版规则。 */
 @import "tailwindcss";
 
 :root {
@@ -65,7 +66,7 @@ body {
   outline-offset: 2px;
 }
 
-/* Scrollbar */
+/* 滚动条样式 */
 ::-webkit-scrollbar {
   width: 6px;
 }
@@ -80,7 +81,7 @@ body {
   background: #9ca3af;
 }
 
-/* Markdown content */
+/* Markdown 正文样式 */
 .markdown-body p {
   margin: 0.5em 0;
   line-height: 1.7;
@@ -146,7 +147,7 @@ body {
   margin: 0.75em 0;
 }
 
-/* Animations */
+/* 动画效果 */
 @keyframes fadeIn {
   from {
     opacity: 0;

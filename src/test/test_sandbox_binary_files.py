@@ -1,4 +1,4 @@
-"""Regression tests for binary transfers from the Docker sandbox."""
+"""Docker 沙箱二进制文件传输回归测试。"""
 import io
 import tarfile
 import unittest

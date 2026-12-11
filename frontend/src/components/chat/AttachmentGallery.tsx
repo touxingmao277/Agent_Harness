@@ -1,5 +1,10 @@
 "use client";
 
+/**
+ * 展示助手生成的图片和文件附件，提供预览、放大、重试与下载操作。
+ * 图片加载失败时保留明确状态，附件元数据由后端响应提供。
+ */
+
 import { useEffect, useId, useRef, useState } from "react";
 import { Download, Expand, FileText, ImageOff, RotateCcw, X } from "lucide-react";
 import { Attachment } from "@/lib/types";
@@ -14,7 +19,7 @@ function AttachmentImage({ attachment, enlarged = false, failed, onError }: { at
     );
   }
   return (
-    // API attachments do not have fixed intrinsic dimensions.
+    // API 附件没有固定的固有尺寸，使用容器样式控制展示比例。
     // eslint-disable-next-line @next/next/no-img-element
     <img src={attachment.url} alt={attachment.title} onError={onError} loading={enlarged ? "eager" : "lazy"}
       className={enlarged ? "max-h-[75vh] max-w-full object-contain" : "h-full w-full object-contain"} />

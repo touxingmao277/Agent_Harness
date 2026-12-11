@@ -1,5 +1,9 @@
 "use client";
 
+/**
+ * 管理侧栏会话历史、搜索和删除状态。
+ * 删除成功后更新本地列表；失败时按会话保留错误，便于界面显示和重试。
+ */
 import { useState, useCallback, useEffect } from "react";
 import { Conversation } from "@/lib/types";
 import { getConversations, deleteConversation } from "@/lib/api";

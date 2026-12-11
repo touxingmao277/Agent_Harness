@@ -1,4 +1,4 @@
-"""Unit tests for the dedicated, non-shell local Skill executor."""
+"""独立、非 Shell 本地 Skill 执行器单元测试。"""
 
 import hashlib
 import tempfile

@@ -1,4 +1,4 @@
-"""Agent-facing, structured tools for SkillHub service-hosted Skills."""
+"""供 Agent 调用 SkillHub 托管 Skill 的结构化工具。"""
 
 from __future__ import annotations
 

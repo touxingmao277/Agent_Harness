@@ -24,11 +24,9 @@ LLM_REQUEST_TIMEOUT = get_env_int("LLM_REQUEST_TIMEOUT", 120)
 
 
 def resolve_agent_model(model_name: str, fallback_model: str) -> str:
-    """Use a general-purpose chat model for Agent and rubric calls.
+    """为 Agent 和评审调用选择通用对话模型。
 
-    DashScope's qwen-mt-* models are translation-only endpoints and reject
-    the streaming chat requests used by the agent graph.
-    """
+DashScope 的 qwen-mt-* 属于翻译专用接口，不支持 Agent 图所使用的流式对话请求。"""
     if model_name.lower().startswith("qwen-mt-"):
         return fallback_model
     return model_name
@@ -45,7 +43,7 @@ def get_llm() -> ChatOpenAI:
         "timeout": LLM_REQUEST_TIMEOUT,
         "max_retries": 0,
     }
-    # DashScope's kimi-k3 rejects the OpenAI-compatible temperature field.
+    # DashScope 的 kimi-k3 不接受 OpenAI 兼容接口中的 temperature 字段。
     if not model.startswith("kimi-"):
         kwargs["temperature"] = LLM_TEMPERATURE
     return ChatOpenAI(
@@ -63,7 +61,7 @@ def get_grader_llm() -> ChatOpenAI:
         "max_tokens": LLM_MAX_TOKENS,
         "timeout": LLM_REQUEST_TIMEOUT,
         "max_retries": 0,
-        # DashScope GLM models reject false and require thinking to be enabled.
+        # DashScope GLM 模型不接受 false，需要显式开启思考配置。
         "extra_body": {"enable_thinking": model.lower().startswith("glm-")},
     }
     if not model.startswith("kimi-"):
@@ -89,7 +87,7 @@ SANDBOX_MEMORIES_DIR = "/memories"
 
 
 def allow_unsandboxed_fallback() -> bool:
-    """Return whether an explicit local-shell fallback is allowed."""
+    """检查是否通过显式配置允许降级到本地 Shell。"""
     return get_env_bool("ALLOW_UNSANDBOXED_FALLBACK", False)
 
 # ============ Store 命名空间 ============
@@ -115,7 +113,7 @@ _WEB_CAPABILITY_MODES = {"legacy", "shadow", "v2"}
 
 @dataclass(frozen=True)
 class LocalSkillRuntimeConfig:
-    """Deployment-only Docker and egress prerequisites."""
+    """部署环境专用的 Docker 与出网前置配置。"""
 
     runtime: Literal["unavailable", "docker"] = "unavailable"
     image: str = ""
@@ -151,7 +149,7 @@ _DOCKER_RESOURCE_NAME_PATTERN = re.compile(r"erp-skill[a-z0-9_.-]{0,117}")
 
 @dataclass(frozen=True)
 class LocalSkillTopologyConfig:
-    """Non-secret deployment settings for the managed Local Skill topology."""
+    """受控本地 Skill 网络拓扑所需的非敏感部署配置。"""
 
     enabled: bool = False
     project: str = ""
@@ -313,7 +311,7 @@ def _get_bounded_env_int(key: str, default: int, *, minimum: int, maximum: int) 
 
 
 def get_web_capability_settings() -> WebCapabilitySettings:
-    """Return validated Web/Skill settings without changing the legacy default."""
+    """读取并校验网页与 Skill 配置，同时保持 legacy 默认模式。"""
 
     configured_mode = os.getenv("WEB_CAPABILITY_MODE", "legacy").strip().lower()
     mode: WebCapabilityMode = (
@@ -368,7 +366,7 @@ def get_web_capability_settings() -> WebCapabilitySettings:
 
 
 def get_local_skill_runtime_diagnostics() -> dict[str, bool]:
-    """Return non-sensitive Local Skill configuration state for local diagnostics."""
+    """生成不含密钥的本地 Skill 配置诊断摘要。"""
 
     from .skills.local_executor import _is_digest_pinned_image
 

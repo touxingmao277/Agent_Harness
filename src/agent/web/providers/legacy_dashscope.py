@@ -1,4 +1,8 @@
-"""Compatibility provider for the existing unstructured DashScope search call."""
+"""旧版 DashScope 搜索兼容适配器。
+
+旧接口只返回模型生成的摘要，没有稳定的来源 URL，因此本适配器不会把摘要
+转换成结构化引用。它仅用于显式 legacy/shadow 模式，不能作为 v2 的回退路径。
+"""
 
 from typing import Any
 
@@ -9,11 +13,9 @@ from ..contracts import SearchRequest, SearchResponse
 
 
 class LegacyDashScopeSearchProvider:
-    """Call the legacy search endpoint without treating model prose as evidence.
+    """调用旧版接口，但不把模型 prose 当成证据。
 
-    DashScope's current endpoint returns a model-generated summary rather than
-    a verified result list with canonical source URLs.  This adapter therefore
-    deliberately emits no ``SourceRecord`` values.
+    旧接口返回摘要而不是带规范 URL 的结果列表，因此故意不产生来源记录。
     """
 
     name = "legacy_dashscope"
@@ -84,9 +86,8 @@ class LegacyDashScopeSearchProvider:
                 error_code=f"http_{response.status_code}",
             )
 
-        # A successful legacy call can provide a user-facing prose summary in
-        # legacy mode, but cannot prove a source or a URL in the V2 evidence
-        # model.  Do not parse model prose into citations.
+        # legacy 模式可以展示摘要，但摘要不能证明 URL 或内容的真实性，
+        # 因此不解析为 v2 证据来源。
         return SearchResponse(
             provider=self.name,
             status="unavailable",

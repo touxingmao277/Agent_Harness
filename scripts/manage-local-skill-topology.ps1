@@ -1,3 +1,4 @@
+# 管理本地 Skill 隔离网络和代理拓扑，可启动、查看、停止或重置。
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)]

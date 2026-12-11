@@ -1,4 +1,4 @@
-"""Deterministic one-shot runtime tests; no daemon, container or network use."""
+"""确定性的一次性运行时测试，不连接守护进程、不创建容器或网络。"""
 
 import asyncio
 import json
@@ -278,8 +278,7 @@ class TestDockerSkillRuntime(unittest.IsolatedAsyncioTestCase):
 
         with patch("src.agent.skills.docker_runtime.os.chmod", side_effect=chmod):
             await self.make_runtime().run(self.request())
-        # Only this read-only file is mounted. Its private parent stays on the
-        # host, so other host accounts cannot traverse to its readable inode.
+        # 只挂载此只读文件；私有父目录留在宿主机，其他账户无法遍历访问文件。
         self.assertIn(0o444, modes)
         kwargs = self.client.containers.run.call_args.kwargs
         self.assertEqual(len(kwargs["volumes"]), 2)
@@ -523,7 +522,7 @@ class TestDockerSkillRuntime(unittest.IsolatedAsyncioTestCase):
 
         def run(**kwargs):
             input_path = next(Path(p) for p, mount in kwargs["volumes"].items() if mount["bind"] == "/run/input.json")
-            # Read the actual ACL independently through the Windows shell.
+            # 通过 Windows shell 独立读取实际 ACL。
             command = '$ErrorActionPreference = "Stop"; $acl = Get-Acl -LiteralPath $env:SKILL_TEST_ACL_PATH; $acl.Sddl'
             result = subprocess.run(
                 ["powershell.exe", "-NoProfile", "-Command", command],

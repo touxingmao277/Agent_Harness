@@ -1,5 +1,6 @@
 "use client";
 
+/** 对话输入框：提交文本消息、显示排队项并允许停止当前请求。 */
 import { useState, useRef, useCallback } from "react";
 import { Send, Square, X } from "lucide-react";
 import { PendingMessage } from "@/lib/types";

@@ -1,5 +1,6 @@
 "use client";
 
+/** 工具调用折叠开关，控制原始工具参数和结果的显示。 */
 interface Props {
   show: boolean;
   onToggle: (v: boolean) => void;

@@ -1,4 +1,4 @@
-"""Opt-in Docker and MongoDB audit acceptance with exclusively owned resources."""
+"""需显式启用的 Docker/MongoDB 审计验收测试，仅使用测试自身创建的资源。"""
 
 import asyncio
 import os

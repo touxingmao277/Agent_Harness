@@ -1,5 +1,6 @@
 "use client";
 
+/** 流式正文组件，处理 Markdown 文本逐步到达时的展示。 */
 import { useEffect, useRef, useState } from "react";
 
 interface Props {

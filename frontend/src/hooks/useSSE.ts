@@ -1,5 +1,9 @@
 "use client";
 
+/**
+ * 管理一条 SSE 请求的生命周期。
+ * 新请求开始时取消旧请求并重置解析器，再把完整事件交给调用方处理。
+ */
 import { useRef, useCallback } from "react";
 import { SSEParser } from "@/lib/sse-parser";
 import { SSEEvent } from "@/lib/types";

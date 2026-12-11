@@ -1,4 +1,8 @@
-"""Prevent generic filesystem tools from becoming an alternate Skill runtime."""
+"""保护受控 Skill 加载边界。
+
+阻止通用文件和执行工具扫描、读取或运行受保护目录中的 Skill，
+普通文件操作仍可继续；Skill 应通过注册表和专用工具调用。
+"""
 
 from typing import Any, Awaitable, Callable
 
@@ -8,7 +12,7 @@ from langgraph.types import Command
 
 
 class SkillDiscoveryGuardMiddleware(AgentMiddleware):
-    """Reject shared-sandbox Skill discovery while retaining normal file work."""
+    """阻止在共享沙箱中绕过注册表发现或执行 Skill。"""
 
     _PROTECTED_PREFIXES = ("/skills", "/src/skills", "/persisted-skills")
     _PATH_TOOLS = {"ls", "list_files", "read_file", "read", "cat", "glob", "find"}

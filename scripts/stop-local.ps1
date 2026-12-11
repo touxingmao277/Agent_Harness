@@ -1,3 +1,4 @@
+# 根据启动器保存的状态停止本项目服务，可选择同时停止 Skill 拓扑。
 [CmdletBinding()]
 param(
     [switch]$StopLocalSkillTopology,

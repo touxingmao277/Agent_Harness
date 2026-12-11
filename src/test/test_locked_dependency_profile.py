@@ -1,4 +1,4 @@
-"""Contracts for the locked-dependency Local Skill execution profile."""
+"""锁定依赖本地 Skill 执行档案契约测试。"""
 
 import hashlib
 import tempfile

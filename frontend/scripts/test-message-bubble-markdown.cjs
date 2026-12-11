@@ -1,3 +1,4 @@
+// 独立检查消息 Markdown 渲染结果和模块别名解析行为。
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const Module = require("node:module");

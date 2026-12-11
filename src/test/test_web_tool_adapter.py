@@ -1,4 +1,4 @@
-"""Compatibility tests for legacy-named Web tools backed by WebService."""
+"""由 WebService 支撑的旧名称网页工具兼容性测试。"""
 
 import unittest
 from datetime import datetime, timezone

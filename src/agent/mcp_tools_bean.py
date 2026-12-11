@@ -1,6 +1,7 @@
-"""
-MCP 工具分类 Bean
-将 MCP 工具按用途分组：analyst_tools / order_tools。
+"""按职责为采购子 Agent 分配工具。
+
+根据工具名称匹配预先定义的分析和订单工具列表，同一工具可以属于两个分组。
+结果同时保留完整工具列表，供主 Agent 使用。
 """
 from typing import List
 from langchain_core.tools import BaseTool
@@ -43,7 +44,7 @@ ORDER_TOOL_PATTERNS = [
 
 
 def classify_tools(all_tools: List[BaseTool]) -> dict:
-    """将工具按用途分类"""
+    """按名称模式分类并去重，返回分析、订单和完整工具列表。"""
     tool_map = {t.name: t for t in all_tools}
 
     analyst_tools = []

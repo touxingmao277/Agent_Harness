@@ -1,4 +1,4 @@
-"""Inventory read, warning, count and transactional stock movement routes."""
+"""库存查询、预警、盘点和事务性出入库路由。"""
 from decimal import Decimal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -9,7 +9,7 @@ from ..database import request_session
 from ..models import Inventory, Part
 from ..responses import success
 from ..schemas import page_data, part_data
-from ..services import paginated_query, require_part
+from ..services import require_part
 
 
 router = APIRouter(prefix="/api/inventory", tags=["inventory"])
@@ -45,6 +45,7 @@ def inventory_page(
     warehouse_location: str | None = Query(default=None, alias="warehouseLocation"),
     session: Session = Depends(request_session),
 ):
+    # 按零件名称与仓库位置共同筛选，再统一分页返回记录。
     conditions = []
     if part_name:
         conditions.append(Part.name.contains(part_name))

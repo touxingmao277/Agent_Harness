@@ -1,3 +1,5 @@
+"""附件接口契约测试：验证生成、读取和历史恢复时的附件边界。"""
+
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory

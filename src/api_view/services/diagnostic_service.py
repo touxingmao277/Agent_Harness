@@ -1,4 +1,4 @@
-"""Bounded read-only checks for local ERP Agent dependencies."""
+"""对本地 ERP Agent 依赖执行有界只读检查。"""
 
 import asyncio
 import ipaddress
@@ -148,7 +148,7 @@ def create_basic_diagnostics(mongo_client, *, registry_enabled: bool, erp_base_u
         except ValueError:
             valid = False
         if valid:
-            # Resolve localhost ourselves to avoid DNS and proxy environment settings.
+            # 手动解析本机地址，避免受到 DNS 或代理环境变量影响。
             target = "127.0.0.1" if host == "localhost" else (f"[{host}]" if ":" in host else host)
 
             async def erp_health(target=target, port=port) -> bool:

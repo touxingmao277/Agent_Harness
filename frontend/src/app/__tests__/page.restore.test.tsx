@@ -1,3 +1,5 @@
+/** 页面会话恢复测试：验证刷新后消息和中断状态恢复。 */
+
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import Home from "../page";

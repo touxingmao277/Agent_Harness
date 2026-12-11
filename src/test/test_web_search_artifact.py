@@ -1,4 +1,4 @@
-"""Tool contracts for structured Web evidence artifacts."""
+"""结构化网页证据附件的工具契约测试。"""
 
 import unittest
 from datetime import datetime, timezone

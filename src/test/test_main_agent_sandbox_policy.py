@@ -1,4 +1,4 @@
-"""Tests for the explicit shared-Agent sandbox fallback policy."""
+"""共享 Agent 沙箱显式降级策略测试。"""
 
 import os
 import unittest

@@ -1,3 +1,5 @@
+/** 前后端共享的 TypeScript 数据类型，约束 SSE、会话、附件和审批状态。 */
+
 // ===== SSE 事件类型 =====
 export interface SSETokenEvent {
   type: "token";
@@ -49,7 +51,7 @@ export interface SSETodoUpdateEvent {
   phase?: string;
   todos?: { id: string; content: string; status: string }[];
   status_change?: string;
-  // legacy fields
+  // 兼容旧版本的字段。
   tool?: string;
   args?: string;
   result?: string;
@@ -236,12 +238,12 @@ export type SSEEvent =
 // ===== 中断数据 =====
 export interface InterruptData {
   interrupt_type: string;
-  // order_info_supplement
+  // 订单信息补充中断。
   extracted_data?: Record<string, unknown>;
   missing_fields?: string[];
   validation_error?: string;
   message?: string;
-  // hitl_approval
+  // 人工审批中断。
   order_data?: Record<string, unknown>;
   tool_name?: string;
   tool_args?: Record<string, unknown>;

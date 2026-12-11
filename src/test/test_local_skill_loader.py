@@ -1,4 +1,4 @@
-"""Tests for controlled, on-demand loading of active local Skill content."""
+"""受控按需加载活动本地 Skill 内容的测试。"""
 
 import hashlib
 import tempfile

@@ -1,3 +1,5 @@
+/** 消息气泡测试：验证正文、附件和网页来源渲染。 */
+
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import MessageBubble from "../MessageBubble";

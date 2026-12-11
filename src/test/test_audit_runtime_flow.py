@@ -1,4 +1,4 @@
-"""Runtime request carries the operation identity across the worker boundary."""
+"""运行时请求跨越工作线程边界时必须保留操作标识。"""
 
 import unittest
 from pathlib import Path
@@ -10,7 +10,6 @@ from src.agent.skills.local_executor import IsolatedRuntimeRequest
 class RuntimeAuditFlowTest(unittest.TestCase):
     def test_completed_execution_and_failed_cleanup_have_independent_audit_status(self):
         from unittest.mock import patch
-        from src.agent.audit_contracts import derive_operation_status
         from src.agent.skills.local_executor import LocalSkillExecutionResult
         from src.agent.tools.local_skill import _audit_run
 

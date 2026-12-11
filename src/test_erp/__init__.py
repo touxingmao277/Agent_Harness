@@ -1,1 +1,1 @@
-"""Local SQLite-backed ERP simulator for integration testing."""
+"""用于集成测试的本地 SQLite ERP 模拟器。"""

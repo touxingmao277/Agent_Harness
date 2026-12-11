@@ -1,4 +1,8 @@
-"""HTTP fetch provider with manual redirects and a public-network-only policy."""
+"""受控 HTTP 网页抓取实现。
+
+每个目标地址和重定向都经过公网策略检查；响应按内容类型和字节数限制，
+HTML 只提取文本，不执行页面脚本。返回值保留失败原因供上层说明。
+"""
 
 from contextlib import asynccontextmanager
 from html.parser import HTMLParser
@@ -22,6 +26,7 @@ _IGNORED_HTML_TAGS = {"script", "style", "iframe", "form", "nav", "footer"}
 
 
 class _TextExtractor(HTMLParser):
+    """忽略脚本、导航等非正文标签，收集其余可读文本。"""
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
         self._ignored_depth = 0
@@ -54,7 +59,7 @@ def _normalize_content(content: str, content_type: str) -> str:
 
 
 class GuardedHttpFetchProvider:
-    """Fetch public text responses without executing active page content."""
+    """在访问策略、大小和重定向次数限制下抓取公开文本。"""
 
     name = "guarded_http"
 
@@ -69,9 +74,7 @@ class GuardedHttpFetchProvider:
     ) -> None:
         self._client = client
         self._policy = policy or FetchPolicy()
-        # Configuration validates the production lower bound.  The provider
-        # itself must honour an injected cap so callers and tests can apply a
-        # stricter policy for a particular operation.
+        # 配置层限制生产默认值；此处仍接受更小的上限，便于单次操作收紧限制。
         self._max_bytes = max(1, max_bytes)
         self._max_redirects = max(0, max_redirects)
         self._timeout = timeout
@@ -95,6 +98,7 @@ class GuardedHttpFetchProvider:
                 yield response
 
     async def fetch(self, url: str, *, max_chars: int) -> FetchResponse:
+        """逐跳验证地址，处理重定向并读取有大小限制的文本响应。"""
         current_url = url
         redirects = 0
 
@@ -117,6 +121,7 @@ class GuardedHttpFetchProvider:
                     status_code = response.status_code
                     headers = response.headers
 
+                    # 禁用客户端自动重定向，确保新地址也会重新经过安全校验。
                     if status_code in _REDIRECT_STATUS_CODES:
                         location = headers.get("location")
                         if not location:
@@ -153,6 +158,7 @@ class GuardedHttpFetchProvider:
                             error_code="unsupported_content_type",
                         )
 
+                    # 先检查声明长度，再在流式读取时检查实际长度，防止响应头不准确。
                     content_length = headers.get("content-length")
                     if content_length:
                         try:

@@ -1,4 +1,4 @@
-"""Parameter validation tests for custom tools without external side effects."""
+"""自定义工具参数校验测试，不产生外部副作用。"""
 import json
 import io
 import tempfile

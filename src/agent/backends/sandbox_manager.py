@@ -26,7 +26,7 @@ from typing import Dict, Optional
 from datetime import datetime, timedelta
 
 from .custom_opensandbox import CustomOpenSandbox
-from .sandbox_setup import create_and_setup_sandbox, SandboxConfig, create_secure_sandbox
+from .sandbox_setup import SandboxConfig, create_secure_sandbox
 from ..log_utils import sandbox_logger
 
 
@@ -125,8 +125,8 @@ class SandboxManager:
         self._initialized = True
 
         # --- 核心状态 ---
-        self._entries: Dict[str, SandboxEntry] = {}   # container_name → entry
-        self._user_map: Dict[str, str] = {}           # user_id → container_name
+        self._entries: Dict[str, SandboxEntry] = {}   # 容器名映射到沙箱条目。
+        self._user_map: Dict[str, str] = {}           # 用户 ID 映射到容器名。
 
         # --- 配置 ---
         self._warm_pool_size = warm_pool_size
@@ -278,7 +278,7 @@ class SandboxManager:
         return sandbox
 
     # ============================================================
-    # MongoDB 缓存（持久化 user→container 映射）
+    # MongoDB 缓存（持久化用户到容器的映射）。
     # ============================================================
 
     def _persist_to_mongodb(self, entry: SandboxEntry):

@@ -12,7 +12,7 @@ from uuid import UUID, uuid4
 
 class UserPreferences(BaseModel):
     """用户偏好模型"""
-    #Field 是 Pydantic 库中的一个函数，用于为数据模型的字段添加元数据（额外的描述信息）和验证规则。 例如default  description 还有min_length max_length等等
+    # 为模型字段添加默认值、说明和长度等校验规则。
     preferred_output: str = Field(default="markdown", description="首选输出格式: markdown/table/json")
     preferred_chart_type: str = Field(default="bar", description="首选图表类型: bar/line/pie/scatter等")
     preferred_currency: str = Field(default="CNY", description="首选货币单位")
@@ -58,7 +58,7 @@ class ConversationRecord(BaseModel):
 
 
 class Attachment(BaseModel):
-    """A browser-safe reference to a persisted artifact."""
+    """供浏览器使用的持久化附件引用，不暴露宿主机文件路径。"""
 
     id: str
     kind: Literal["image", "document"]
@@ -104,7 +104,7 @@ class Attachment(BaseModel):
         return self
 
     def to_api_dict(self) -> dict:
-        """Return the camelCase fields consumed by the browser API."""
+        """转换为浏览器 API 使用的 camelCase 字段结构。"""
         return {
             "id": self.id,
             "kind": self.kind,
@@ -118,14 +118,14 @@ class Attachment(BaseModel):
 
 
 class ReviewInfo(BaseModel):
-    """A concise review status, without exposing grader prompts or transcript."""
+    """简要记录评审状态，不向客户端暴露评审提示词或内部消息记录。"""
 
     status: Literal["passed", "warning", "failed"]
     summary: str = Field(min_length=1, max_length=500)
 
 
 class WebEvidence(BaseModel):
-    """Structured Web evidence displayed and persisted with an assistant reply."""
+    """随助手回复展示并持久化的结构化网页证据。"""
 
     query: str = Field(min_length=1, max_length=500)
     searched_at: str = Field(min_length=1, max_length=80)
@@ -137,7 +137,7 @@ class WebEvidence(BaseModel):
 
 
 class SkillOperation(BaseModel):
-    """One user-visible state transition for a controlled Skill workflow."""
+    """受控 Skill 工作流中可展示给用户的一次状态变化。"""
 
     operation_id: str = Field(min_length=1, max_length=120)
     type: str = Field(min_length=1, max_length=80)
@@ -172,7 +172,7 @@ class DisplayMessage(BaseModel):
 
 
 # ============================================================
-# Harness 架构结构化状态模型（Planning → Executing → Review → Result）
+# Harness 架构结构化状态模型（规划 → 执行 → 审查 → 结果）。
 # 用于替代 prompt 软约束：阶段、计划、评审结果都是可校验的强类型数据
 # ============================================================
 

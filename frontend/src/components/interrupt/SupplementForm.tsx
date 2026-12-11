@@ -1,5 +1,6 @@
 "use client";
 
+/** 订单字段补充表单，支持收起、终止任务和提交补充内容。 */
 import { useState } from "react";
 import { AlertCircle, Send, X, ChevronDown, ChevronUp } from "lucide-react";
 import { InterruptData } from "@/lib/types";

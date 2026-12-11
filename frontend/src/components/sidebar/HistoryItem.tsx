@@ -1,5 +1,6 @@
 "use client";
 
+/** 侧栏单条会话项，提供打开和删除操作。 */
 import { MessageSquare, Trash2 } from "lucide-react";
 import { Conversation } from "@/lib/types";
 

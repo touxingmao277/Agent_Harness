@@ -1,5 +1,6 @@
 "use client";
 
+/** 新会话欢迎区域，提供常用采购任务入口。 */
 import { CapabilityCard } from "@/lib/types";
 import CapabilityCardComponent from "@/components/common/CapabilityCard";
 

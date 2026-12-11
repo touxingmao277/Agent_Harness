@@ -1,4 +1,4 @@
-"""Contract regression: every HTTP endpoint consumed by an MCP tool."""
+"""契约回归测试：覆盖 MCP 工具调用的所有 HTTP 接口。"""
 import unittest
 
 from fastapi.testclient import TestClient

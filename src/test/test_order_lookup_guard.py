@@ -1,4 +1,4 @@
-"""Runtime guard tests for read-only order lookup turns."""
+"""订单只读查询轮次的运行时防护测试。"""
 import unittest
 from unittest.mock import AsyncMock
 

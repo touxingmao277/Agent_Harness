@@ -1,4 +1,4 @@
-"""Regression checks for audit and log redaction boundaries."""
+"""审计和日志脱敏边界回归测试。"""
 
 import json
 import logging

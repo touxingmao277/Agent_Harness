@@ -1,3 +1,5 @@
+/** 任务阶段栏测试：验证当前阶段和状态显示。 */
+
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import HarnessPhaseBar from "../HarnessPhaseBar";

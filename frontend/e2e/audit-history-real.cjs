@@ -1,4 +1,4 @@
-// Opt-in acceptance: browser requests are forwarded to the isolated API.
+// 需显式配置隔离验收参数；浏览器请求会转发到指定的测试 API。
 const { chromium } = require('@playwright/test');
 
 (async () => {

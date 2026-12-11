@@ -1,10 +1,10 @@
-"""Boundary and no-side-effect tests for test ERP request parameters."""
+"""本地测试 ERP 请求参数的边界与无副作用测试。"""
 import unittest
 
 from fastapi.testclient import TestClient
 
 from src.test_erp.app import create_app
-from src.test_erp.models import Inventory, PurchaseOrder, Supplier
+from src.test_erp.models import Supplier
 from src.test_erp.seed import reset_database
 from sqlalchemy import select
 

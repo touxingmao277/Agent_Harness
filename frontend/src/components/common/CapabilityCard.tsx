@@ -1,3 +1,4 @@
+/** 能力说明卡片，用于在欢迎页展示可用采购工作流。 */
 "use client";
 
 import { CapabilityCard as CardType } from "@/lib/types";

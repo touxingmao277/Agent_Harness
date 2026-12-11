@@ -1,8 +1,8 @@
+"""Web 服务的 MongoDB 连接管理。
+
+首次访问时创建并复用异步客户端；应用关闭时释放连接，
+使会话和附件元数据访问共享同一连接池。
 """
-MongoDB 连接配置
-Motor AsyncIOMotorClient 连接.
-"""
-import os
 from motor.motor_asyncio import AsyncIOMotorClient
 from ..agent.env_utils import get_env
 

@@ -1,3 +1,5 @@
+"""Skill 出网代理测试：验证 URL、Host、重定向和请求大小限制。"""
+
 import asyncio
 import unittest
 import ipaddress

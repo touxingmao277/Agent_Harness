@@ -1,4 +1,4 @@
-"""Contracts for server-owned Local Skill execution adapters."""
+"""服务端拥有的本地 Skill 执行适配器契约测试。"""
 
 from __future__ import annotations
 
@@ -167,7 +167,7 @@ class TestAdapterLifecycle(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(operation.record.capability_profile, "instruction_only_v1")
 
     async def test_matching_adapter_without_builder_never_falls_back_to_package_manifest(self):
-        """A matched adapter owns execution policy even when its build cannot run."""
+        """匹配到适配器后由适配器控制执行策略，即使适配器构建失败也不能回退给包声明。"""
         from src.agent.skills.adapters.registry import AdapterRegistry
         from src.agent.skills.lifecycle_service import LocalSkillLifecycleService, StaticSkillPreflight
         from src.agent.skills.registry import SkillRegistry

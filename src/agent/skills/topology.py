@@ -1,4 +1,4 @@
-"""Lifecycle management for the opt-in Local Skill Docker topology."""
+"""管理选择启用的本地 Skill Docker 网络拓扑。"""
 
 from __future__ import annotations
 
@@ -87,7 +87,7 @@ def _find_or_none(collection: Any, name: str) -> Any | None:
 
 
 class LocalSkillTopologyManager:
-    """Own only resources with an exact topology identity label set."""
+    """只管理带有精确拓扑身份标签的资源。"""
 
     def __init__(
         self, config: LocalSkillTopologyConfig, docker_client: Any,
@@ -145,8 +145,7 @@ class LocalSkillTopologyManager:
                     restart_policy={"Name": "unless-stopped"},
                 )
                 private.connect(proxy, aliases=["skill-egress-proxy"])
-                # Docker SDK caches inspect data; network.connect() does not
-                # update this instance's attrs until it is explicitly reloaded.
+                # Docker SDK 会缓存检查结果；连接网络后需要显式刷新对象属性。
                 proxy.reload()
             except Exception:
                 return TopologyStatus("unhealthy", "proxy_start_failed")
@@ -170,6 +169,7 @@ class LocalSkillTopologyManager:
         return TopologyStatus("ready")
 
     def status(self, *, verify_public_egress: bool = False) -> TopologyStatus:
+        """检查网络、代理和临时容器归属；可选地验证代理的公网出口。"""
         if not self._config.enabled:
             return TopologyStatus("disabled", "topology_disabled")
         if not self._config.configured:
@@ -235,6 +235,7 @@ class LocalSkillTopologyManager:
         return TopologyStatus("not_deployed", "proxy_stopped")
 
     def reset(self) -> TopologyStatus:
+        """仅清理本项目拥有且确认未被活动任务使用的拓扑资源。"""
         if not self._config.enabled:
             return TopologyStatus("disabled", "topology_disabled")
         try:
@@ -391,12 +392,9 @@ def _transient_created_at(container: Any) -> float | None:
 
 
 def _verify_public_egress(client: Any, config: LocalSkillTopologyConfig) -> bool:
-    """Run one fixed, bounded request through the managed proxy.
+    """通过受控代理发出一条固定且有时间和数据上限的请求。
 
-    This check is never part of the default status path. Its target, command,
-    network, proxy and resource limits are project-owned constants rather than
-    deployment or model input.
-    """
+该检查不属于默认状态查询；目标、命令、网络、代理和资源上限都是项目常量，不接受部署参数或模型输入。"""
 
     probe = None
     probe_name = f"erp-skill-public-egress-{time.time_ns():x}"
@@ -458,6 +456,7 @@ def _parse_args() -> argparse.Namespace:
 
 
 def main() -> int:
+    """解析拓扑管理命令、执行所选动作并输出不含敏感信息的状态摘要。"""
     args = _parse_args()
     from ..config import get_web_capability_settings
 

@@ -1,5 +1,10 @@
 "use client";
 
+/**
+ * 对话工作台页面入口，连接侧栏历史、聊天状态和会话恢复流程。
+ * 页面负责选择线程与布局状态，具体交互交由独立 Hook 和组件处理。
+ */
+
 import { useCallback, useEffect, useRef, useState } from "react";
 import Sidebar from "@/components/sidebar/Sidebar";
 import ChatArea from "@/components/chat/ChatArea";

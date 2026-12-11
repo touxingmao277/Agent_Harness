@@ -1,3 +1,5 @@
+/** 工具调用展示测试：验证参数、结果和状态文案。 */
+
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import ToolCallDisplay from "../ToolCallDisplay";

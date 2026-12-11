@@ -1,8 +1,8 @@
+"""主 Agent 组装入口。
+
+预先加载用户上下文，并组合模型、沙箱、MCP 工具、子 Agent 和中间件。
+沙箱创建失败时默认停止初始化，只有显式配置才允许降级到本地 shell。
 """
-主入口：create_main_agent() + precompute_agent_context()
-DeepAgent 核心组装 — 严格遵循 Harness Engineering 架构
-"""
-import os
 import io
 import tarfile
 import fnmatch
@@ -19,7 +19,7 @@ from langchain.agents.middleware import (
 from .backends.custom_opensandbox import DockerSandboxBackend
 
 from .config import (
-    get_grader_llm, get_llm, MONGODB_URI, MONGODB_DB_NAME,
+    get_grader_llm, get_llm,
     SKILLS_STORE_NAMESPACE, INTERRUPT_ON_TOOLS,
     MAX_MODEL_CALLS, MAX_TOOL_CALLS, allow_unsandboxed_fallback,
 )
@@ -97,13 +97,13 @@ def _upload_project_to_sandbox(sandbox):
 
 
 def _load_skills_prompt(skills_dir: Path, active_skills: list[SkillRecord] | None = None) -> str:
-    """Load only packaged built-ins and registry-approved active Skill records."""
+    """仅加载项目内置和注册表已批准的活动 Skill 内容。"""
 
     return load_builtin_and_active_skill_prompt(skills_dir, active_skills=active_skills or [])
 
 
 def iter_builtin_skill_roots(skills_dir: Path) -> list[Path]:
-    """Return only repository-owned Skill roots for the shared sandbox."""
+    """返回允许同步到共享沙箱的项目内置 Skill 目录。"""
 
     return [
         candidate
@@ -113,11 +113,11 @@ def iter_builtin_skill_roots(skills_dir: Path) -> list[Path]:
 
 
 def _create_unsandboxed_fallback(exc: Exception):
-    """Apply the explicit local-shell fallback policy after Docker failure."""
+    """Docker 失败后执行显式配置的本地 shell 降级策略。"""
     from .backends.sandbox_holder import set_sandbox, set_sandbox_state
 
     if not allow_unsandboxed_fallback():
-        # Do not leave a previous Agent's backend usable after initialization fails.
+        # 初始化失败时清除旧沙箱引用，防止继续使用上一次的执行环境。
         set_sandbox(None)
         set_sandbox_state("unavailable")
         raise RuntimeError("sandbox_unavailable") from None
@@ -126,7 +126,7 @@ def _create_unsandboxed_fallback(exc: Exception):
 
 
 def get_custom_tools():
-    """Return the explicit, user-facing custom tool inventory."""
+    """返回明确注册给用户请求使用的自定义工具列表。"""
 
     from .tools.chart_generator import generate_chart
     from .tools.web_search import web_search
@@ -224,11 +224,11 @@ def create_main_agent(
 
     agent_logger.info(f"Creating main agent for user: {user_context.user_id}")
 
-    # ===== 1. LLM =====
+    # ===== 1. 语言模型 =====
     llm = get_llm()
 
     # ===== 2. Backend - CompositeBackend 三层路由 =====
-    # 默认后端：Docker 沙箱（代码执行隔离），连接失败时回退到 LocalShell
+    # 默认使用 Docker 沙箱；只有显式允许时才回退到本地 shell。
     try:
         sandbox_backend = DockerSandboxBackend(container_name="erp-sandbox")
         agent_logger.info("Using Docker sandbox backend (erp-sandbox)")
@@ -245,7 +245,7 @@ def create_main_agent(
             # 上传整个项目文件到沙箱 /workspace/src/（1:1 开发环境）
             _upload_project_to_sandbox(sandbox_backend)
 
-            # Only repository-owned Skills enter the shared execution sandbox.
+            # 仅同步项目内置 Skill，外部 Skill 需要经过受控注册流程。
             for builtin_root in iter_builtin_skill_roots(SKILLS_DIR):
                 relative = builtin_root.relative_to(PROJECT_ROOT).as_posix()
                 sandbox_backend.upload_directory(
@@ -314,7 +314,7 @@ def create_main_agent(
     from .middlewares.skill_discovery_guard import SkillDiscoveryGuardMiddleware
     from .middlewares.order_lookup_guard import OrderLookupGuardMiddleware
     from .middlewares.order_supplement_provenance import OrderSupplementProvenanceMiddleware
-    # Harness 阶段状态机 + 评审器（真 Harness 架构核心）
+    # Harness 阶段状态机与评审器（Harness 架构核心）。
     from .harness import HarnessPhaseMiddleware, load_harness_config
 
     # 读取 Harness DSL 配置中的评审迭代上限
@@ -322,10 +322,7 @@ def create_main_agent(
     _review_cfg = _harness_config.get("review", {}) if isinstance(_harness_config, dict) else {}
     _review_max_iterations = _review_cfg.get("max_iterations", 3)
 
-    # 注意：create_deep_agent 内部已自动添加：
-    # - SummarizationMiddleware（自动摘要 + compact_conversation 工具）
-    # - FilesystemMiddleware, SkillsMiddleware, SubAgentMiddleware
-    # - TodoListMiddleware, PatchToolCallsMiddleware, MemoryMiddleware
+    # create_deep_agent 已自动添加摘要、文件系统、Skill、子 Agent、待办、工具修复和记忆中间件。
     # 我们只需添加自定义中间件 + 调用限制
     middlewares = [
         # --- 自定义中间件（执行顺序 1→7）---

@@ -1,4 +1,4 @@
-"""Web provider implementations."""
+"""网页搜索和抓取提供方的具体实现。"""
 
 from .bocha import BochaWebSearchProvider
 from .fake import FakeFetchProvider, FakeSearchProvider

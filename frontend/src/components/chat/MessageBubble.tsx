@@ -1,5 +1,6 @@
 "use client";
 
+/** 单条消息展示组件，负责正文、工具调用、来源和附件的组合渲染。 */
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { ComponentPropsWithoutRef } from "react";

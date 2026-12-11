@@ -1,4 +1,4 @@
-"""FastAPI application factory for the local test ERP."""
+"""本地测试 ERP 的 FastAPI 应用工厂。"""
 from contextlib import asynccontextmanager
 from typing import Any
 
@@ -25,6 +25,7 @@ def _error_response(status_code: int, message: str) -> JSONResponse:
 
 
 def create_app(database_url: str | None = None) -> FastAPI:
+    """创建测试 ERP 应用，配置数据库生命周期、错误映射和业务路由。"""
     engine = create_database_engine(database_url or DEFAULT_DATABASE_URL)
     session_factory = create_session_factory(engine)
 

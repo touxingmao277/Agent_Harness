@@ -1,4 +1,4 @@
-"""Prompt rendering for trusted built-ins and executable local Skills."""
+"""可信内置 Skill 和可执行本地 Skill 的提示词渲染测试。"""
 
 import tempfile
 import unittest

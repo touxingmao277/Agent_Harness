@@ -1,4 +1,4 @@
-"""Prompt guardrails for explicit remote Skill requests."""
+"""明确指定远程 Skill 请求的提示词防护测试。"""
 
 import unittest
 

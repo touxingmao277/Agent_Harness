@@ -1,4 +1,4 @@
-"""Validated request payloads and response serialization helpers."""
+"""已校验请求数据结构和响应序列化辅助函数。"""
 from decimal import Decimal
 from typing import Any
 

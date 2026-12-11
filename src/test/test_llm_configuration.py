@@ -1,4 +1,4 @@
-"""Regression coverage for model-specific DashScope request parameters."""
+"""DashScope 模型专属请求参数回归测试。"""
 import unittest
 from unittest.mock import patch
 

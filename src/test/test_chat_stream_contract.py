@@ -1,3 +1,5 @@
+"""聊天 SSE 契约测试：验证流事件、中断恢复和最终消息持久化。"""
+
 import unittest
 import json
 import asyncio

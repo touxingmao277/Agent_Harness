@@ -1,4 +1,4 @@
-"""Preflight must require confirmation and use an isolated sandbox policy."""
+"""预检必须要求用户确认，并使用隔离沙箱策略。"""
 
 import unittest
 

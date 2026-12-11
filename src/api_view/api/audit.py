@@ -1,4 +1,8 @@
-"""Read-only local audit lookup endpoints."""
+"""本机只读审计查询接口。
+
+接口先校验操作或错误标识，再查询审计仓储；查询异常统一转换为安全错误，
+避免把数据库异常细节直接返回给客户端。
+"""
 
 from datetime import datetime, timezone
 from uuid import UUID

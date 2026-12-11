@@ -37,9 +37,8 @@ class UserSkillsRestoreMiddleware(AgentMiddleware):
         self._store = store
         self._user_id = user_id
         self._sandbox_backend = sandbox_backend
-        # Only a registry-backed caller may provide approved records.  Without
-        # this explicit allowlist, Store content is untrusted and is never
-        # restored into a sandbox.
+        # 只有经过注册表授权的调用方才能提供已批准记录；没有明确白名单时，
+        # Store 内容属于不可信数据，不能恢复到沙箱。
         self._active_skill_paths = dict(active_skill_paths or {})
         # 文件级哈希缓存：skill_path → hash
         self._restored_hashes: Dict[str, str] = {}

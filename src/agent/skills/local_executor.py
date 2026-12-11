@@ -1,10 +1,6 @@
-"""Dedicated execution boundary for approved local Skill packages.
+"""已批准本地 Skill 的独立执行边界。
 
-The shared Agent sandbox accepts shell strings and project files, so it is
-deliberately not imported here. A deployment must provide an implementation
-of :class:`IsolatedSkillRuntime` that enforces the request restrictions below.
-Until then the default runtime fails closed.
-"""
+共享 Agent 沙箱支持 Shell 命令和项目文件，因此这里不会复用它。部署必须提供实现 IsolatedSkillRuntime 的隔离运行时；默认运行时失败关闭。"""
 
 from __future__ import annotations
 
@@ -22,7 +18,6 @@ from .contracts import SkillRecord, SkillStatus
 from .execution_contracts import (
     ExecutableSkillManifest,
     LockedDependencyExecutionManifest,
-    LocalSkillExecutionManifest,
     LocalWebSearchRequest,
     LocalWebSearchResults,
     validate_local_skill_output,
@@ -31,7 +26,7 @@ from .execution_contracts import (
 
 @dataclass(frozen=True)
 class LocalSkillRuntimeSettings:
-    """Server-controlled limits; no values are derived from Agent input."""
+    """由服务端控制的执行上限，不从 Agent 输入推导任何配置值。"""
 
     enabled: bool = False
     image: str = ""
@@ -49,7 +44,7 @@ class LocalSkillRuntimeSettings:
 
 @dataclass(frozen=True)
 class IsolatedRuntimeRequest:
-    """Complete, fixed deployment request for one short-lived Skill run."""
+    """单次短时 Skill 执行所需的完整固定部署请求。"""
 
     image: str
     argv: tuple[str, ...]
@@ -86,7 +81,7 @@ class IsolatedRuntimeResult:
 
 
 class RuntimeCleanupError(RuntimeError):
-    """Safe failure that retains a completed runtime outcome for diagnostics."""
+    """安全清理失败异常，同时保留已完成的运行结果以便诊断。"""
 
     def __init__(self, result: IsolatedRuntimeResult | None):
         super().__init__("isolated_runtime_unavailable")
@@ -94,7 +89,7 @@ class RuntimeCleanupError(RuntimeError):
 
 
 class IsolatedSkillRuntime(Protocol):
-    """Narrow adapter implemented only by a short-lived isolated runtime."""
+    """由短生命周期隔离运行时实现的最小执行接口。"""
 
     supported_network_policies: set[str]
 
@@ -104,7 +99,7 @@ class IsolatedSkillRuntime(Protocol):
 
 
 class UnavailableIsolatedSkillRuntime:
-    """Default until the deployment supplies verifiable containment and egress."""
+    """在部署提供可验证隔离和出网控制前使用的默认不可用运行时。"""
 
     supported_network_policies: set[str] = set()
 
@@ -125,7 +120,7 @@ class LocalSkillExecutionResult:
 
 
 class LocalSkillExecutor:
-    """Validate an ACTIVE package and issue one fixed runtime request."""
+    """校验 ACTIVE 包并发出一条固定格式的运行时请求。"""
 
     def __init__(
         self,
@@ -148,6 +143,7 @@ class LocalSkillExecutor:
         input_data: LocalWebSearchRequest,
         audit_context: OperationContext | None = None,
     ) -> LocalSkillExecutionResult:
+        """核验 Skill 与镜像后在隔离运行时执行，并分别报告执行及清理结果。"""
         def audit(event_type: str, status: str) -> None:
             if audit_context is None:
                 return
@@ -268,7 +264,7 @@ class LocalSkillExecutor:
         return skill_root
 
     def _validated_adapter_root(self, record: SkillRecord) -> Path | None:
-        """Resolve a service-owned adapter from its fixed reference only."""
+        """只根据固定引用解析服务端拥有的适配器。"""
 
         if record.adapter_ref is None:
             return None
@@ -363,7 +359,7 @@ def _hash_directory(root: Path) -> str:
 
 
 def _is_digest_pinned_image(image: str) -> bool:
-    """Require an immutable OCI image reference or local content-addressed ID."""
+    """要求镜像使用不可变 OCI 摘要或本地内容寻址标识。"""
 
     if re.fullmatch(r"sha256:[0-9a-f]{64}", image.lower()):
         return True

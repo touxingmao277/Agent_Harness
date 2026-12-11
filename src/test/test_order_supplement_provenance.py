@@ -1,3 +1,5 @@
+"""订单补充来源测试：验证数量、单价和订单号来自用户输入。"""
+
 import json
 import unittest
 from unittest.mock import AsyncMock

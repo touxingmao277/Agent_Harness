@@ -1,5 +1,6 @@
 "use client";
 
+/** 可展开的工作详情区域，展示阶段、待办、工具和审查信息。 */
 import { CheckCircle2, FileText, ListChecks, Wrench, X } from "lucide-react";
 import { Attachment, ReviewInfo, TodoItem, ToolCallInfo } from "@/lib/types";
 import AttachmentGallery from "./AttachmentGallery";

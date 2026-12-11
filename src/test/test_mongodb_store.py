@@ -1,7 +1,6 @@
-"""Regression coverage for the custom LangGraph MongoDB Store contract."""
+"""自定义 LangGraph MongoDB Store 契约回归测试。"""
 
 import asyncio
-import re
 import unittest
 from datetime import datetime, timezone
 

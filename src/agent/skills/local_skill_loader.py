@@ -1,4 +1,6 @@
-"""Secure, on-demand loading of explicitly active instruction-only Skills."""
+"""安全、按需加载已明确激活的说明型 Skill。
+
+只有精确授权的活动版本可以读取；包内容始终按不可信说明处理。"""
 
 from __future__ import annotations
 
@@ -26,7 +28,7 @@ class LoadedSkillContent:
 
 
 def hash_skill_directory(root: Path) -> str:
-    """Hash regular files by relative path and content in a deterministic form."""
+    """按相对路径和文件内容以确定性顺序计算普通文件哈希。"""
 
     digest = hashlib.sha256()
     for path in sorted(root.rglob("*")):
@@ -48,7 +50,7 @@ def load_active_skill_content(
     *,
     active_root: Path,
 ) -> LoadedSkillContent:
-    """Return untrusted instructions only for the exact authorized active version."""
+    """只返回明确授权的 ACTIVE 版本中的不可信说明内容。"""
 
     if record.status is not SkillStatus.ACTIVE or not record.load_ready:
         raise ValueError("skill_not_loadable")
@@ -98,9 +100,9 @@ def load_active_skill_resource(
     active_root: Path,
     relative_path: str,
 ) -> str:
-    """Read a bounded allowlisted resource from one verified instruction Skill."""
+    """从一个已校验的说明型 Skill 中读取大小受限且位于白名单的资源。"""
 
-    # Reuse the full authorization, active-root and directory-hash checks.
+    # 复用完整的授权、活动根目录和目录哈希校验。
     load_active_skill_content(record, active_root=active_root)
     if not isinstance(relative_path, str) or not relative_path or "\\" in relative_path:
         raise ValueError("skill_resource_path_invalid")

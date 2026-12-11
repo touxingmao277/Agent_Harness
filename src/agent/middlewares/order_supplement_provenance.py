@@ -1,4 +1,8 @@
-"""Keep order supplement fields grounded in the user's current request."""
+"""约束订单补充信息的来源。
+
+调用补充工具前，从当前用户消息重新提取订单号、数量和单价，
+清除模型从其他工具结果中推测出的值，避免未经用户提供就创建订单。
+"""
 
 import json
 from typing import Any, Awaitable, Callable
@@ -10,7 +14,7 @@ from ..tools.hitl_tools import normalize_order_data, parse_supplement_text
 
 
 class OrderSupplementProvenanceMiddleware(AgentMiddleware):
-    """Remove quantities, prices, and order numbers invented from tool data."""
+    """移除不能由当前用户输入验证的订单字段。"""
 
     def __init__(self) -> None:
         self.tools = []
@@ -43,6 +47,7 @@ class OrderSupplementProvenanceMiddleware(AgentMiddleware):
         if not isinstance(data, dict):
             return await handler(request)
 
+        # 以最新用户消息为依据，逐条核对订单明细中的数量和单价。
         text = self._latest_user_text(request.state)
         grounded = parse_supplement_text(text, {})
         data = normalize_order_data(data)

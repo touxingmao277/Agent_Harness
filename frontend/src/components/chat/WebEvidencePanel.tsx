@@ -1,3 +1,7 @@
+/**
+ * 展示本轮网页搜索的来源和证据限制。
+ * 来源链接、抓取状态、发布日期和检索限制分别呈现，避免把抓取时间当作发布日期。
+ */
 import { ExternalLink, Globe2 } from "lucide-react";
 import { WebEvidence } from "@/lib/types";
 

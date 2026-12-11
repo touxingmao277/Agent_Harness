@@ -1,5 +1,6 @@
 "use client";
 
+/** Agent 思考和工具执行期间的轻量状态提示。 */
 interface Props {
   visible: boolean;
 }

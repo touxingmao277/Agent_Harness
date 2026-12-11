@@ -1,3 +1,4 @@
+/** 工作台浏览器验收：验证报告渲染、窄屏布局和审批中断交互。 */
 import { expect, test } from "@playwright/test";
 
 const finalStream = [

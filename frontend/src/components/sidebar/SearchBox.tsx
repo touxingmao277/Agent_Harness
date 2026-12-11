@@ -1,5 +1,6 @@
 "use client";
 
+/** 会话标题搜索框。 */
 import { Search } from "lucide-react";
 
 interface Props {

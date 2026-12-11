@@ -1,4 +1,4 @@
-"""Legacy DashScope provider must not fabricate structured citations."""
+"""旧版 DashScope 提供方不得伪造结构化引用。"""
 
 import unittest
 

@@ -1,4 +1,4 @@
-"""Contracts for executing only explicitly supported local Skill packages."""
+"""仅执行明确支持的本地 Skill 包契约测试。"""
 
 import json
 import unittest

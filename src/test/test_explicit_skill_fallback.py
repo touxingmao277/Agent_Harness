@@ -1,4 +1,4 @@
-"""An explicit remote Skill failure must block same-turn web fallback."""
+"""明确指定的远程 Skill 失败后，同一轮必须阻止回退到网页搜索。"""
 
 import unittest
 from unittest.mock import patch

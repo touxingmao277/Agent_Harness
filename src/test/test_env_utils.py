@@ -1,3 +1,5 @@
+"""环境变量读取测试：验证默认值、布尔值和配置覆盖规则。"""
+
 import os
 import shutil
 import subprocess

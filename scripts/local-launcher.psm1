@@ -1,3 +1,4 @@
+# 本地启动器共享函数：记录、检查和清理本次启动的服务进程。
 function Stop-StartedProcessTree {
     [CmdletBinding()]
     param(
@@ -8,8 +9,7 @@ function Stop-StartedProcessTree {
         return
     }
 
-    # A process may exit between the lookup and taskkill. Cleanup must never
-    # replace the startup exception that triggered it.
+    # 进程可能在查询后自行退出；清理失败不能覆盖最初的启动异常。
     $previousErrorActionPreference = $ErrorActionPreference
     try {
         $ErrorActionPreference = "Continue"

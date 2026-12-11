@@ -1,4 +1,4 @@
-"""Configuration for the local test ERP service."""
+"""本地测试 ERP 服务配置。"""
 import os
 from pathlib import Path
 

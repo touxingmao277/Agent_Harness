@@ -1,5 +1,6 @@
+"""本地 Skill 镜像准备测试：验证输入校验和安全失败状态。"""
+
 import unittest
-from types import SimpleNamespace
 from unittest.mock import Mock
 
 from src.agent.skills.image_preparation import (

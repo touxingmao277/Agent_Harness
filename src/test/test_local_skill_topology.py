@@ -1,6 +1,7 @@
+"""本地 Skill 网络拓扑测试：验证代理、私网和固定配置边界。"""
+
 import time
 import unittest
-from types import SimpleNamespace
 from unittest.mock import Mock
 
 from src.agent.config import LocalSkillTopologyConfig

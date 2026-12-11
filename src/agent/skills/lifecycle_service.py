@@ -1,4 +1,4 @@
-"""File-system lifecycle for validated local Skill packages."""
+"""已校验本地 Skill 包的文件系统生命周期管理。"""
 
 from __future__ import annotations
 
@@ -27,7 +27,7 @@ class SkillLifecycleOperation:
 
 
 class StaticSkillPreflight:
-    """Safe metadata-only preflight used when no disposable runtime is available."""
+    """没有一次性隔离运行时可用时采用的安全元数据预检。"""
 
     def __init__(self, dependency_builder=None, adapter_registry=None) -> None:
         self._dependency_builder = dependency_builder
@@ -35,7 +35,7 @@ class StaticSkillPreflight:
 
     @staticmethod
     def _adapter_instruction_fallback(record: SkillRecord):
-        """Keep a failed adapter binding from delegating execution to the package."""
+        """适配器绑定失败时，不得把执行权交还给 Skill 包自身。"""
 
         from .preflight import PreflightResult
 
@@ -81,7 +81,7 @@ class StaticSkillPreflight:
             try:
                 adapter = self._adapter_registry.resolve(record.source_url, record.source_package_hash)
             except ValueError:
-                # A broken server-owned adapter must never grant execution.
+                # 服务端适配器损坏时不能授予执行权限。
                 return self._adapter_instruction_fallback(record)
 
         if adapter is not None:
@@ -222,7 +222,7 @@ class StaticSkillPreflight:
 
 
 class LocalSkillLifecycleService:
-    """Stage, preflight, and activate local packages under trusted roots only."""
+    """只在可信目录内暂存、预检和激活本地包。"""
 
     def __init__(
         self,
@@ -249,6 +249,7 @@ class LocalSkillLifecycleService:
         risks: list[str] | None = None,
         license: str | None = None,
     ) -> SkillRecord:
+        """将包文件写入隔离暂存区并登记为禁用状态，不执行包内代码。"""
         self._validate_token(skill_id, "skill_id")
         self._validate_token(version, "version")
         target = self.skills_root / "staging" / skill_id / version
@@ -279,6 +280,7 @@ class LocalSkillLifecycleService:
         return await self.activate_with_audit(skill_id, version, confirmed=confirmed, audit_context=None)
 
     async def activate_with_audit(self, skill_id: str, version: str, *, confirmed: bool, audit_context=None) -> SkillLifecycleOperation:
+        """记录审计事件、执行显式确认的预检，并只从可信暂存目录发布 Skill。"""
         def record_audit(event_type: str, status: str, fields=None):
             if audit_context is None:
                 return
@@ -372,7 +374,7 @@ class LocalSkillLifecycleService:
 
     @staticmethod
     def _hash_directory(root: Path) -> str:
-        """Hash the promoted regular files in a deterministic, path-bound form."""
+        """以确定性方式对已提升的普通文件及其相对路径计算哈希。"""
 
         digest = hashlib.sha256()
         for path in sorted(root.rglob("*")):

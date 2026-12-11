@@ -1,5 +1,6 @@
 "use client";
 
+/** 对话主区域：组合消息列表、输入框、处理中断和工作详情面板。 */
 import { useState } from "react";
 import { Menu } from "lucide-react";
 import { Attachment, ChatMessage, InterruptData, TodoItem, PendingMessage } from "@/lib/types";

@@ -1,4 +1,8 @@
-"""URL and DNS checks used before every outbound Web fetch hop."""
+"""网页抓取前的 URL 与 DNS 安全检查。
+
+每次访问及重定向都必须通过相同规则：只允许公开 HTTP(S) 地址，
+拒绝本机、私网及其他特殊地址，防止网页抓取访问内部服务。
+"""
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
@@ -8,12 +12,12 @@ from urllib.parse import urlsplit
 
 
 class WebFetchBlockedError(ValueError):
-    """A requested URL is not eligible for an outbound public-Web fetch."""
+    """目标地址不符合公开网页抓取规则。"""
 
 
 @dataclass(frozen=True)
 class URLValidationResult:
-    """A validated public URL and the DNS answers checked for it."""
+    """保存通过校验的 URL、主机名及其已检查的 DNS 地址。"""
 
     url: str
     hostname: str
@@ -36,12 +40,13 @@ def _system_resolver(hostname: str) -> tuple[str, ...]:
 
 
 class FetchPolicy:
-    """Ensure fetches stay on public HTTP(S) hosts, including redirects."""
+    """确保网页请求和重定向始终指向公开 HTTP(S) 主机。"""
 
     def __init__(self, *, resolver: Resolver | None = None) -> None:
         self._resolver = resolver or _system_resolver
 
     def validate_url(self, url: str) -> URLValidationResult:
+        """依次校验 URL 结构、主机名和全部解析地址。"""
         if not isinstance(url, str) or not url.strip():
             raise WebFetchBlockedError("url must be a non-empty HTTP or HTTPS URL")
 
@@ -64,6 +69,7 @@ class FetchPolicy:
         if hostname.endswith(".local"):
             raise WebFetchBlockedError("local network hostnames are blocked")
 
+        # 直接 IP 与域名分别处理；域名的每个解析结果都必须通过检查。
         try:
             direct_ip = ipaddress.ip_address(hostname)
         except ValueError:
@@ -92,7 +98,7 @@ class FetchPolicy:
         )
 
     def validate_redirect(self, url: str) -> URLValidationResult:
-        """Validate a redirect target with the same public-network policy."""
+        """使用相同的公开网络规则检查重定向目标。"""
 
         return self.validate_url(url)
 

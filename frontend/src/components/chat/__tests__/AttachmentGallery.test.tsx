@@ -1,3 +1,5 @@
+/** 附件画廊测试：验证预览、失败重试和下载入口。 */
+
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import AttachmentGallery from "../AttachmentGallery";

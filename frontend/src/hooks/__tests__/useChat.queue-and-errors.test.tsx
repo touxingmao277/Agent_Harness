@@ -1,3 +1,5 @@
+/** 聊天 Hook 测试：验证消息队列、中断和错误处理。 */
+
 import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useChat } from "../useChat";

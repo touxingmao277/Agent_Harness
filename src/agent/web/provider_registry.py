@@ -1,4 +1,8 @@
-"""Explicit registry for Web providers selected by configuration."""
+"""网页搜索与抓取提供方的注册表。
+
+服务启动时由调用方构造并注册提供方；查询时只按配置名称查找，
+不会隐式创建网络客户端或在提供方缺失时切换到其他实现。
+"""
 
 from collections.abc import Mapping
 
@@ -6,7 +10,7 @@ from .providers.base import FetchProvider, SearchProvider
 
 
 class ProviderUnavailableError(RuntimeError):
-    """Raised when a configured provider has not been registered."""
+    """配置指定的提供方未注册时抛出的异常。"""
 
     def __init__(self, provider_kind: str, provider_name: str) -> None:
         self.provider_kind = provider_kind
@@ -15,7 +19,7 @@ class ProviderUnavailableError(RuntimeError):
 
 
 class ProviderRegistry:
-    """Look up preconstructed providers without implicit network configuration."""
+    """按名称查找预先构造的搜索或抓取提供方。"""
 
     def __init__(
         self,

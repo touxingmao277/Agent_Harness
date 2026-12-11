@@ -1,3 +1,7 @@
+/**
+ * Skill 操作状态面板：展示暂存、预检、执行和失败状态。
+ * 面板只呈现后端返回的安全摘要，不暴露本地路径、密钥或原始异常。
+ */
 import { CircleAlert, CircleCheck, LoaderCircle } from "lucide-react";
 import { SkillOperation } from "@/lib/types";
 

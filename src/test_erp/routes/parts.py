@@ -1,4 +1,4 @@
-"""Part list, search, supplier lookup, detail and creation routes."""
+"""零件列表、搜索、供应商关联、详情和创建路由。"""
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select
 from sqlalchemy.orm import Session

@@ -1,9 +1,9 @@
-"""Purchase order lifecycle and reporting routes."""
+"""采购订单生命周期和报表路由。"""
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..database import request_session
@@ -113,6 +113,7 @@ def update_order(
     payload: OrderCreate,
     session: Session = Depends(request_session),
 ):
+    # 先确认订单仍可编辑及新订单号唯一，再替换明细并提交事务。
     order = session.get(PurchaseOrder, order_id)
     if order is None:
         raise HTTPException(status_code=404, detail=f"Order {order_id} not found")
@@ -177,6 +178,7 @@ def search_order_details(
     end_date: date | None = Query(default=None, alias="endDate"),
     session: Session = Depends(request_session),
 ):
+    # 联查订单、零件和供应商，后续按名称及时间条件过滤明细。
     start, end = _date_bounds(start_date, end_date)
     statement = (
         select(PurchaseOrderDetail, PurchaseOrder, Part, Supplier)

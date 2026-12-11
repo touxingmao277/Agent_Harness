@@ -1,4 +1,4 @@
-"""SSE and persistence contracts for structured Web evidence."""
+"""结构化网页证据的 SSE 和持久化契约测试。"""
 
 import json
 import unittest

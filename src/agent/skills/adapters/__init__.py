@@ -1,4 +1,4 @@
-"""Server-owned, reviewed execution adapters for downloaded Skills."""
+"""服务端拥有并审核的已下载 Skill 执行适配器。"""
 
 from .registry import AdapterRecord, AdapterRegistry, hash_adapter_tree
 

@@ -1,9 +1,8 @@
-"""Retention filtering and cleanup contracts."""
+"""审计记录保留期限过滤和清理契约测试。"""
 
 import unittest
 import os
 import subprocess
-import time
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from unittest.mock import AsyncMock

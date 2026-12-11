@@ -1,3 +1,5 @@
+/** Skill 状态面板测试：验证执行状态及安全摘要展示。 */
+
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import SkillOperationPanel from "../SkillOperationPanel";

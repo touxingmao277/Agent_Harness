@@ -1,4 +1,4 @@
-"""Schema contract for user-visible Skill operation states."""
+"""用户可见 Skill 操作状态的数据结构契约测试。"""
 
 import unittest
 

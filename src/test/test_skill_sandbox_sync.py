@@ -1,4 +1,4 @@
-"""Filesystem boundary tests for shared Agent sandbox Skill syncing."""
+"""共享 Agent 沙箱 Skill 同步的文件系统边界测试。"""
 
 import tempfile
 import unittest

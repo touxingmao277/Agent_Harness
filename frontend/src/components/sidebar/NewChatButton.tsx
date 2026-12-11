@@ -1,5 +1,6 @@
 "use client";
 
+/** 创建新会话的按钮。 */
 import { Plus } from "lucide-react";
 
 interface Props {

@@ -1,4 +1,4 @@
-"""Deterministic checks that malformed tool arguments do not end the turn."""
+"""确定性测试：格式错误的工具参数不能终止当前对话轮次。"""
 import unittest
 
 from langchain.agents import create_agent

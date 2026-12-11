@@ -1,6 +1,7 @@
-"""
-Web 搜索工具
-使用通义千问 API 的搜索增强能力实现网络搜索
+"""提供给 Agent 的网页搜索工具。
+
+根据运行模式选择旧版摘要或 v2 结构化搜索；v2 返回可引用来源和证据附件。
+同轮缓存避免重复请求，并保留搜索失败和来源限制供前端展示。
 """
 import asyncio
 import threading
@@ -17,13 +18,13 @@ from ..web.service import WebService
 
 
 def get_web_service() -> WebService:
-    """Construct the structured Web service only when a non-legacy mode uses it."""
+    """在非 legacy 模式需要时构造结构化网页服务。"""
 
     return WebService()
 
 
 def _run_async(coroutine):
-    """Run an async provider from a sync LangChain tool, including event loops."""
+    """从同步工具运行异步请求；已有事件循环时在独立线程中运行。"""
 
     try:
         asyncio.get_running_loop()
@@ -35,7 +36,7 @@ def _run_async(coroutine):
     def run_in_thread() -> None:
         try:
             result["value"] = asyncio.run(coroutine)
-        except BaseException as exc:  # propagate original provider failures
+        except BaseException as exc:  # 将线程中的异常传回调用方。
             result["error"] = exc
 
     worker = threading.Thread(target=run_in_thread, daemon=True)
@@ -50,7 +51,7 @@ _LATEST_TERMS = ("最新", "当前", "今天", "近期发布", "latest", "most r
 
 
 def infer_search_intent(query: str, requested_intent: SearchIntent = "general") -> SearchIntent:
-    """Promote only explicit freshness queries to the latest evidence policy."""
+    """仅当查询明确要求时效性时启用最新信息证据策略。"""
 
     if requested_intent != "general":
         return requested_intent
@@ -59,7 +60,7 @@ def infer_search_intent(query: str, requested_intent: SearchIntent = "general") 
 
 
 def render_search_for_agent(bundle: EvidenceBundle) -> str:
-    """Render only structured sources and limitations for the Agent."""
+    """将结构化来源和限制转换为 Agent 可读文本。"""
 
     searched_at = bundle.searched_at.isoformat()
     if not bundle.sources:
@@ -141,7 +142,7 @@ def _failure_artifact(query: str, intent: SearchIntent, code: str) -> dict:
 
 
 def _legacy_result_for_agent(result: str) -> str:
-    """Expose legacy prose as a clearly labelled lead, never as verified evidence."""
+    """将旧版摘要标记为未验证线索，不能作为已核实证据。"""
     normalized = result.strip()
     if normalized.startswith(("错误:", "搜索失败", "搜索超时", "搜索异常")):
         return normalized
@@ -153,7 +154,7 @@ def _legacy_result_for_agent(result: str) -> str:
 
 
 def _legacy_web_search(query: str) -> str:
-    """The original unstructured DashScope call retained for legacy/shadow modes."""
+    """保留旧版 DashScope 摘要调用，供 legacy 和 shadow 模式使用。"""
 
     api_key = get_env("DASHSCOPE_API_KEY", "")
     if not api_key:
@@ -222,6 +223,7 @@ def web_search(
             "只有用户下一轮明确要求网页搜索时才可继续。",
             _failure_artifact(query, intent, "web_fallback_blocked"),
         )
+    # 根据当前请求推断时效性，并复用本轮相同搜索的结果。
     effective_intent = infer_search_intent(query, intent)
     settings = get_web_capability_settings()
     cache = get_web_search_cache()
@@ -239,6 +241,7 @@ def web_search(
             cache[cache_key] = result
         return result
 
+    # shadow 模式试运行结构化路径，但用户仍收到旧版路径的结果。
     if settings.mode == "shadow":
         try:
             _run_async(get_web_service().build_evidence(SearchRequest(
@@ -253,6 +256,7 @@ def web_search(
             cache[cache_key] = result
         return result
 
+    # v2 仅使用结构化路径；失败时返回明确限制，不静默回退到旧版。
     try:
         bundle = _run_async(get_web_service().build_evidence(SearchRequest(
             query=query,

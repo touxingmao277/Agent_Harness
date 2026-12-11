@@ -1,4 +1,4 @@
-"""Development-only administrative routes for test data reset."""
+"""仅供开发环境重置测试数据的管理路由。"""
 import ipaddress
 from urllib.parse import urlsplit
 

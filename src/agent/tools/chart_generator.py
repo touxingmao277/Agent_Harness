@@ -12,7 +12,6 @@ import hashlib
 import math
 import uuid
 from datetime import datetime
-from pathlib import Path
 from langchain_core.tools import tool
 
 from ..log_utils import agent_logger
@@ -307,7 +306,7 @@ def generate_chart(
 
     # 沙箱内路径
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S") + "_" + uuid.uuid4().hex[:8]
-    # Keep filenames ASCII-only; the title remains in the image and artifact metadata.
+    # 文件名保持 ASCII，中文标题保留在图片内容和附件元数据中。
     title_digest = hashlib.sha1(title.encode("utf-8")).hexdigest()[:10]
     output_name = f"chart_{chart_type}_{title_digest}_{timestamp}.png"
     charts_dir = "/workspace/charts"

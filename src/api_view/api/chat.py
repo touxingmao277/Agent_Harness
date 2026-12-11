@@ -43,7 +43,7 @@ def sse_event(event: str, data: dict) -> str:
 
 
 def sanitize_final_answer(value: object) -> str:
-    """Remove review/debug narration accidentally copied into the user answer."""
+    """移除意外混入用户答案的评审或调试过程说明。"""
     if not isinstance(value, str):
         return ""
     text = value.strip()
@@ -85,7 +85,7 @@ def sanitize_final_answer(value: object) -> str:
 
 
 def sanitize_unverified_web_answer(value: str, evidence: list[dict]) -> str:
-    """Withhold factual prose when legacy search produced no citable sources."""
+    """旧版搜索没有可引用来源时，阻止无来源的事实性回答。"""
     if not isinstance(value, str) or not evidence:
         return value
     unavailable = any(
@@ -103,7 +103,7 @@ def sanitize_unverified_web_answer(value: str, evidence: list[dict]) -> str:
 
 
 def _approval_event(value: dict) -> dict:
-    """Translate one HITL action into a reviewable order summary."""
+    """将一个人工介入操作转换为可供用户审阅的订单摘要。"""
     actions = value.get("action_requests")
     if isinstance(actions, list):
         if len(actions) != 1 or not isinstance(actions[0], dict):
@@ -130,7 +130,7 @@ def _approval_event(value: dict) -> dict:
 
 
 def interrupt_payload_from_state(state: object) -> dict | None:
-    """Convert a persisted LangGraph interrupt into the frontend payload."""
+    """将持久化的 LangGraph 中断状态转换为前端事件数据。"""
     interrupts = getattr(state, "interrupts", None)
     if not interrupts:
         return None
@@ -157,7 +157,7 @@ def interrupt_payload_from_state(state: object) -> dict | None:
 
 
 def classify_stream_error(exc: Exception) -> str:
-    """Map internal failures to a small, UI-safe diagnostic vocabulary."""
+    """把内部失败映射为有限且适合界面显示的诊断代码。"""
 
     class_name = type(exc).__name__.lower()
     module_name = type(exc).__module__.lower()
@@ -174,7 +174,7 @@ def classify_stream_error(exc: Exception) -> str:
 
 
 def safe_exception_traceback(exc: Exception) -> str:
-    """Keep traceback context while masking common credential-bearing values."""
+    """保留异常堆栈上下文，同时遮盖常见凭据字段。"""
 
     trace = "".join(traceback.format_exception(type(exc), exc, exc.__traceback__))
     trace = re.sub(
@@ -200,7 +200,7 @@ async def persist_failed_turn(
     error_code: str,
     skill_operations: list[dict],
 ) -> None:
-    """Persist a failed turn without converting partial model output into an answer."""
+    """持久化失败轮次，但不把模型未完成的输出当作最终答案。"""
 
     display_messages[:] = [
         item for item in display_messages
@@ -221,14 +221,14 @@ async def persist_failed_turn(
 
 
 def safe_tool_text(value: object, *, limit: int) -> str:
-    """Keep tool diagnostics useful without leaking sandbox file locations."""
+    """保留有用的工具诊断信息，同时隐藏沙箱文件路径。"""
     text = value if isinstance(value, str) else str(value)
     text = re.sub(r"/workspace(?:/[^\s\"'<>]*)?", "[sandbox file]", text)
     return text[:limit]
 
 
 def is_rejected_resume(resume_data: object) -> bool:
-    """Return whether a resume request rejects every pending approval action."""
+    """判断恢复请求是否拒绝了所有待审批操作。"""
 
     if not isinstance(resume_data, dict):
         return False
@@ -241,7 +241,7 @@ def is_rejected_resume(resume_data: object) -> bool:
 
 
 async def clear_thread_state(loader: object, thread_id: str) -> None:
-    """Clear the persisted graph checkpoint after a terminal approval rejection."""
+    """审批被最终拒绝后清除持久化的图检查点。"""
 
     clear_state = getattr(loader, "clear_thread_state", None)
     if not callable(clear_state):
@@ -252,7 +252,7 @@ async def clear_thread_state(loader: object, thread_id: str) -> None:
 
 
 def normalize_structured_artifact(value: object, model_type):
-    """Validate tool-provided metadata instead of extracting facts from text."""
+    """校验工具提供的结构化元数据，不从自由文本中提取事实。"""
 
     if not isinstance(value, dict):
         return None
@@ -263,7 +263,7 @@ def normalize_structured_artifact(value: object, model_type):
 
 
 def append_unique_structured(buffer: list[dict], value: dict) -> bool:
-    """Append one structured event once while preserving tool-event order."""
+    """在保持工具事件顺序的前提下，只追加一次结构化事件。"""
 
     signature = json.dumps(value, ensure_ascii=False, sort_keys=True)
     if any(json.dumps(item, ensure_ascii=False, sort_keys=True) == signature for item in buffer):
@@ -273,7 +273,7 @@ def append_unique_structured(buffer: list[dict], value: dict) -> bool:
 
 
 def upsert_skill_operation(buffer: list[dict], value: dict) -> bool:
-    """Keep the latest state for one operation while streaming each transition."""
+    """流式发送状态变化，同时只保留每个操作的最新状态。"""
 
     operation_id = value.get("operation_id")
     if not isinstance(operation_id, str) or not operation_id:
@@ -289,7 +289,7 @@ def upsert_skill_operation(buffer: list[dict], value: dict) -> bool:
     return True
 
 
-# Harness 阶段 → 前端展示文案
+# Harness 阶段映射为前端展示文案。
 PHASE_LABELS = {
     "planning": "📝 规划中",
     "executing": "⚙️ 执行中",
@@ -483,7 +483,7 @@ async def stream_chat_response(
                                         "order_data": interrupt_value.get("tool_args", interrupt_value),
                                     })
 
-                        # Interrupted turns deliberately keep no partial assistant body.
+                # 中断轮次不保存未完成的助手正文，避免恢复时出现半截回答。
                         await agent_loader.save_display_messages(thread_id, display_messages)
                         await agent_loader.save_harness_trace(thread_id, harness_trace)
                         if message:
@@ -527,7 +527,7 @@ async def stream_chat_response(
                 namespace_text = "/".join(map(str, namespace)).lower()
                 if "rubric" in namespace_text or "grader" in namespace_text:
                     continue
-                # chunk 格式: (message_chunk, metadata_dict)
+                # chunk 格式为 (message_chunk, metadata_dict)。
                 if isinstance(chunk, (list, tuple)) and len(chunk) >= 1:
                     token = chunk[0]
                     token_metadata = chunk[1] if len(chunk) > 1 else {}
@@ -542,7 +542,7 @@ async def stream_chat_response(
                 content = getattr(token, "content", "")
                 tool_call_chunks = getattr(token, "tool_call_chunks", None)
 
-                # AIMessage with tool_call_chunks → tool_start / tool_args
+                # 带 tool_call_chunks 的 AIMessage 转换为 tool_start / tool_args。
                 if tool_call_chunks:
                     # 首次收到工具调用时结束 thinking 状态
                     if not thinking_emitted:
@@ -569,7 +569,7 @@ async def stream_chat_response(
                                 yield sse_event("tool_args", {"args": safe_args})
                     continue
 
-                # ToolMessage → tool_result / tool_end
+                # ToolMessage 转换为 tool_result / tool_end。
                 if token_type == "tool":
                     raw_tool_name = getattr(token, "name", None)
                     tool_name = raw_tool_name if isinstance(raw_tool_name, str) and raw_tool_name else "unknown"
@@ -649,7 +649,7 @@ async def stream_chat_response(
                     })
                     continue
 
-                # AIMessage 纯文本 → token 事件
+                # AIMessage 纯文本转换为 token 事件。
                 message_kind = classify_stream_chunk(namespace, chunk_type, chunk)
                 if (
                     content
@@ -744,8 +744,7 @@ async def stream_chat_response(
                 skill_operations=skill_operations_buffer,
             )
         except Exception:
-            # The original Agent failure is the primary diagnostic. A persistence
-            # failure must neither replace it nor create a recursive SSE failure.
+            # Agent 原始失败是主要诊断；持久化失败不能覆盖它，也不能再次制造 SSE 错误。
             web_logger.error(
                 "Failed to persist failed turn id=%s",
                 error_id,

@@ -7,7 +7,6 @@ import docker
 import base64
 import io
 import tarfile
-import json
 from typing import Optional
 
 from deepagents.backends.sandbox import (
@@ -172,7 +171,7 @@ class CustomOpenSandbox(BaseSandbox):
         return resp.output
 
     def read_file_bytes(self, path: str) -> bytes:
-        """Read binary file data through Docker's untruncated archive stream."""
+        """通过 Docker 未截断的归档数据流读取二进制文件。"""
         if self._container is None:
             raise RuntimeError("Sandbox is not connected")
 

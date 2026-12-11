@@ -1,4 +1,4 @@
-"""Controlled adapter for SkillHub service-hosted Skills."""
+"""SkillHub 托管 Skill 的受控调用适配器。"""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ _MAX_INPUT_CHARS = 8_000
 
 @dataclass(frozen=True)
 class SkillHubRunResult:
-    """Safe, user-presentable outcome of one remote SkillHub invocation."""
+    """一次远程 SkillHub 调用的安全结果，可直接用于用户展示。"""
 
     status: str
     summary: str
@@ -24,9 +24,10 @@ class SkillHubRunResult:
 
 
 class SkillHubServiceAdapter:
-    """Run service-hosted Skills without exposing arbitrary CLI execution."""
+    """调用服务端托管 Skill，不开放任意命令行执行能力。"""
 
     def run(self, skill_ref: str, input_text: str) -> SkillHubRunResult:
+        """校验远程 Skill 请求后调用固定 CLI，将输出和失败状态收敛为结构化结果。"""
         if not isinstance(skill_ref, str) or not _SKILL_REF_PATTERN.fullmatch(skill_ref.strip()):
             return SkillHubRunResult(
                 status="failed",

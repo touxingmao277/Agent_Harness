@@ -1,5 +1,6 @@
 "use client";
 
+/** 工作台侧栏，组合品牌、新会话、搜索和历史列表。 */
 import { Conversation } from "@/lib/types";
 import Logo from "./Logo";
 import NewChatButton from "./NewChatButton";

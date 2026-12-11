@@ -1,4 +1,4 @@
-"""End-to-end contracts for capability modes without external infrastructure."""
+"""不依赖外部基础设施的能力模式端到端契约测试。"""
 
 import unittest
 from datetime import datetime, timezone

@@ -1,4 +1,4 @@
-"""Evidence policy tests for latest and official Web queries."""
+"""最新信息和官方网页查询的证据策略测试。"""
 
 import unittest
 

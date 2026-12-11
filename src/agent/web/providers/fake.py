@@ -1,4 +1,8 @@
-"""Deterministic providers used by contract and service tests."""
+"""用于契约测试和服务测试的确定性提供方。
+
+所有响应都来自调用方传入的映射，不访问网络，
+这样测试可以稳定覆盖错误、空结果和正文截断场景。
+"""
 
 from collections.abc import Mapping
 
@@ -6,7 +10,7 @@ from ..contracts import FetchResponse, SearchRequest, SearchResponse
 
 
 class FakeSearchProvider:
-    """Return only preconfigured search responses and never access the network."""
+    """仅返回预先配置的搜索响应，从不访问网络。"""
 
     name = "fake_search"
 
@@ -27,7 +31,7 @@ class FakeSearchProvider:
 
 
 class FakeFetchProvider:
-    """Return only preconfigured fetch responses and never access the network."""
+    """仅返回预先配置的抓取响应，从不访问网络。"""
 
     name = "fake_fetch"
 

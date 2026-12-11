@@ -1,3 +1,5 @@
+"""本地 Skill 运行时诊断测试：验证配置摘要不泄露敏感信息。"""
+
 import unittest
 from types import SimpleNamespace
 from unittest.mock import patch

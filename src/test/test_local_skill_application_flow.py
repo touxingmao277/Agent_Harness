@@ -1,4 +1,4 @@
-"""Offline application flow for an explicitly enabled executable local Skill."""
+"""显式启用本地可执行 Skill 的离线应用流程测试。"""
 
 import io
 import json

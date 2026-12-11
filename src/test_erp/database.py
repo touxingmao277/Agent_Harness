@@ -1,4 +1,4 @@
-"""SQLAlchemy engine and session helpers for the test ERP."""
+"""测试 ERP 使用的 SQLAlchemy 引擎和会话辅助函数。"""
 from collections.abc import Generator
 from pathlib import Path
 

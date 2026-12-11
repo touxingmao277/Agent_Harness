@@ -1,5 +1,7 @@
 "use client";
 
+/** 将工具调用名称、参数和结果以可展开形式呈现在对话记录中。 */
+
 import { useEffect, useId, useState } from "react";
 import { ChevronDown, ChevronRight, Wrench, Loader2, CircleAlert, Reply } from "lucide-react";
 import { ToolCallInfo } from "@/lib/types";
@@ -44,7 +46,7 @@ export default function ToolCallDisplay({ toolCalls }: { toolCalls: ToolCallInfo
 
 function ToolData({ label, value }: { label: string; value: string }) {
   let formatted = value;
-  try { formatted = JSON.stringify(JSON.parse(value), null, 2); } catch { /* Keep plain-text tool output. */ }
+  try { formatted = JSON.stringify(JSON.parse(value), null, 2); } catch { /* 保留普通文本工具输出。 */ }
   return (
     <div className="mt-2">
       <span className="text-gray-400">{label}:</span>

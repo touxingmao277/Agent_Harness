@@ -1,3 +1,4 @@
+# 构建并校验本地 Skill 运行时和出网代理所需的固定镜像。
 [CmdletBinding()]
 param(
     [string]$RuntimeImage = $env:LOCAL_SKILL_RUNTIME_IMAGE,

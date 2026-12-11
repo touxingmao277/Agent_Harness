@@ -19,7 +19,6 @@ Skill 标准结构：
         SKILL.md
 """
 import hashlib
-import os
 from pathlib import Path
 from typing import Any
 
@@ -117,7 +116,7 @@ class SkillsSyncMiddleware(AgentMiddleware):
             return
 
         # 扫描本地文件
-        current_files: dict[str, str] = {}  # rel_path → hash
+        current_files: dict[str, str] = {}  # 相对路径映射到文件哈希。
         for file_path in self._skills_dir.rglob("*"):
             if file_path.is_file() and not self._should_skip(file_path):
                 rel_path = file_path.relative_to(self._skills_dir).as_posix()
@@ -186,7 +185,7 @@ class SkillsSyncMiddleware(AgentMiddleware):
         return any(pat in name for pat in skip_patterns)
 
     def _is_allowed_sync_path(self, file_path: Path, rel_path: str) -> bool:
-        """Allow built-ins by default and executable active packages explicitly."""
+        """默认允许同步内置 Skill，仅显式允许已激活的可执行包。"""
 
         parts = rel_path.split("/")
         if not parts or parts[0] != "active":

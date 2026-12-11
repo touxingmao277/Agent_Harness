@@ -1,4 +1,4 @@
-"""Opt-in real package-to-runtime acceptance for a local executable Skill."""
+"""需显式启用的本地可执行 Skill 从包到运行时真实验收测试。"""
 
 from __future__ import annotations
 
@@ -39,7 +39,7 @@ class ApplicationE2EConfig:
 
 
 def validate_application_e2e_config(env: Mapping[str, str]) -> ApplicationE2EConfig:
-    """Validate non-secret E2E inputs before package staging or runtime use."""
+    """暂存 Skill 包或启动运行时前，先校验不含密钥的端到端测试配置。"""
 
     values = {
         "url": env.get("LOCAL_SKILL_APPLICATION_E2E_URL", "").strip(),
@@ -63,7 +63,7 @@ def validate_application_e2e_config(env: Mapping[str, str]) -> ApplicationE2ECon
 
 
 def verify_package_hash(package_bytes: bytes, expected_sha256: str) -> None:
-    """Reject a changed public package before touching lifecycle or Docker."""
+    """公开包哈希发生变化时，在进入生命周期或 Docker 前拒绝处理。"""
 
     actual_hash = hashlib.sha256(package_bytes).hexdigest()
     if actual_hash != expected_sha256:
@@ -119,7 +119,7 @@ class TestLocalSkillApplicationE2EContracts(unittest.TestCase):
     "requires LOCAL_SKILL_APPLICATION_E2E=true",
 )
 class TestLocalSkillApplicationE2E(unittest.IsolatedAsyncioTestCase):
-    """Run actual HTTPS download and Docker runtime only with explicit opt-in."""
+    """只有显式启用时才执行真实 HTTPS 下载和 Docker 运行时。"""
 
     async def test_download_activate_and_execute_public_skill(self) -> None:
         config = validate_application_e2e_config(os.environ)

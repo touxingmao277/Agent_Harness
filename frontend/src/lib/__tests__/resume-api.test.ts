@@ -1,3 +1,5 @@
+/** 审批恢复 API 测试：验证请求格式和响应错误处理。 */
+
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { resumeChat } from "../api";
 

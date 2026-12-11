@@ -1,4 +1,4 @@
-"""Typed contracts for Skill request classification and package validation."""
+"""Skill 请求分类和包校验共用的类型契约。"""
 
 from datetime import datetime, timezone
 from enum import StrEnum

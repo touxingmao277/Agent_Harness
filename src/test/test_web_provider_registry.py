@@ -1,4 +1,4 @@
-"""Provider registry tests that do not depend on network access."""
+"""不依赖网络的提供方注册表测试。"""
 
 import asyncio
 import unittest

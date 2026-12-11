@@ -1,10 +1,11 @@
-"""One-shot Docker adapter for already validated, approved local Skills."""
+"""为已校验且获准执行的本地 Skill 提供一次性 Docker 运行时。
+
+镜像、私有网络和代理只能来自部署配置；延迟创建客户端和健康检查依赖，确保未启用时不会连接 Docker。"""
 
 from __future__ import annotations
 
 import asyncio
 import os
-import re
 import tempfile
 import threading
 import time
@@ -42,8 +43,7 @@ def _private_temp_root(path: Path) -> None:
     os.chmod(path, 0o700)
     if os.name != "nt":
         return
-    # chmod on Windows changes only the read-only attribute. Protect the DACL
-    # and inherit a single OWNER RIGHTS ACE into the input file instead.
+    # Windows 的 chmod 只修改只读属性；这里保护 DACL，并仅继承所有者权限。
     import ctypes
     from ctypes import wintypes
 
@@ -68,11 +68,7 @@ def _private_temp_root(path: Path) -> None:
 
 
 class DockerIsolatedSkillRuntime:
-    """Only the deployment config supplies image, private network and proxy.
-
-    The client and health dependencies are lazy, so constructing a disabled
-    deployment never contacts Docker. Blocking SDK operations run off-loop.
-    """
+    """镜像、私有网络和代理只能由部署配置提供。"""
 
     def __init__(
         self, *, config: LocalSkillRuntimeConfig, client_factory=_docker_client,
@@ -148,7 +144,7 @@ class DockerIsolatedSkillRuntime:
         try:
             return await asyncio.shield(task)
         except asyncio.CancelledError:
-            # Cancellation must not orphan the worker's container or input.
+            # 取消任务时不能遗留工作容器或输入文件。
             try:
                 await asyncio.shield(task)
             finally:
@@ -227,10 +223,9 @@ class DockerIsolatedSkillRuntime:
             descriptor = os.open(input_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
             with os.fdopen(descriptor, "wb") as input_file:
                 input_file.write(request.input_json)
-            # Bind-mount only the file: the container bypasses the host-only
-            # 0700 parent and can read it as uid 65532 even with user remapping.
-            # Other host users cannot traverse that parent. Windows additionally
-            # retains its inherited owner-only DACL on this read-only file.
+            # 只绑定输入文件：容器可绕过宿主机上的 0700 父目录限制，
+            # 即使启用用户重映射，也能以 uid 65532 读取文件。
+            # 其他宿主机用户不能遍历父目录；Windows 还会保留只读文件的所有者 ACL。
             os.chmod(input_path, 0o444)
             container = None
             completed_result = None
@@ -264,6 +259,7 @@ class DockerIsolatedSkillRuntime:
                 return failed
 
             def read_log(stdout: bool) -> bytes:
+                """读取单路容器日志，并统一处理超时、输出上限和进程清理。"""
                 stream = None
                 data = bytearray()
                 try:
@@ -376,14 +372,13 @@ class DockerIsolatedSkillRuntime:
                 cleanup_failed = stop_logs()
                 try:
                     if container is None:
-                        # An SDK error may follow daemon creation. Recover by
-                        # this attempt's unique name only; never enumerate.
+                        # SDK 报错时守护进程可能已创建容器；只按本次唯一名称恢复。
                         container = client.containers.get(name)
                     container.remove(force=True)
                 except Exception:
                     cleanup_failed = True
                 try:
-                    # Release owned HTTP pools/sockets before joining readers.
+                    # 等待读取线程前，先释放当前实例拥有的 HTTP 连接池和套接字。
                     close_client()
                 except Exception:
                     cleanup_failed = True
@@ -391,10 +386,9 @@ class DockerIsolatedSkillRuntime:
                 for thread in collectors:
                     thread.join(timeout=max(0, join_deadline - time.monotonic()))
                 if any(thread.is_alive() for thread in collectors):
-                    # Python cannot forcibly stop a broken native SDK reader.
-                    # Daemon ownership prevents interpreter/executor hangs;
-                    # quarantine forbids this instance from accumulating any
-                    # further readers or reporting a healthy network policy.
+                    # Python 无法强制停止已损坏的原生 SDK 读取线程。
+                    # 守护线程避免解释器或执行器挂起；隔离实例不再创建读取线程，
+                    # 也不能将网络策略报告为健康。
                     self._unusable.set()
                     cleanup_failed = True
                 if cleanup_failed:

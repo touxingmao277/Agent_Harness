@@ -1,4 +1,4 @@
-"""Contract tests for the structured Web capability layer."""
+"""结构化网页能力层契约测试。"""
 
 import unittest
 

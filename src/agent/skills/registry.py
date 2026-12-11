@@ -1,4 +1,4 @@
-"""Async Skill lifecycle registry with an in-memory fallback for local testing."""
+"""异步 Skill 生命周期注册表；本地测试可回退到内存实现。"""
 
 from datetime import datetime, timezone
 from typing import Any
@@ -8,7 +8,7 @@ from .preflight import PreflightResult
 
 
 class SkillRegistry:
-    """Store audited versions and expose only explicitly active records."""
+    """保存已审核版本，只暴露明确激活的记录。"""
 
     def __init__(self, collection: Any | None = None) -> None:
         self._collection = collection
@@ -48,7 +48,7 @@ class SkillRegistry:
         return staged
 
     async def get(self, skill_id: str, version: str) -> SkillRecord:
-        """Return one registered Skill version without exposing registry internals."""
+        """读取一个 Skill 版本，不暴露注册表内部数据。"""
 
         return await self._get(skill_id, version)
 
@@ -58,6 +58,7 @@ class SkillRegistry:
         version: str,
         result: PreflightResult,
     ) -> SkillRecord:
+        """持久化预检结论及执行清单，并据此更新 Skill 可加载状态。"""
         record = await self._get(skill_id, version)
         status = SkillStatus.VALIDATED if result.passed else SkillStatus.FAILED
         updated = record.model_copy(
@@ -137,7 +138,7 @@ class SkillRegistry:
         )
 
     async def get_active_executable(self, skill_id: str) -> SkillRecord:
-        """Return the one ACTIVE local Skill version authorized to run code."""
+        """返回唯一获准运行代码的 ACTIVE 本地 Skill 版本。"""
 
         if self._collection is not None:
             cursor = self._collection.find(
@@ -168,7 +169,7 @@ class SkillRegistry:
         return matches[0]
 
     async def get_active_loadable(self, skill_id: str) -> SkillRecord:
-        """Return the one ACTIVE Skill version authorized for instruction loading."""
+        """返回唯一获准加载说明内容的 ACTIVE Skill 版本。"""
 
         if self._collection is not None:
             cursor = self._collection.find(

@@ -1,6 +1,7 @@
-"""
-历史会话管理
-会话列表 / 消息查询 / 会话删除
+"""历史会话接口。
+
+提供会话列表、消息恢复和删除。恢复消息时把附件标识解析成可访问的附件信息，
+缺失或损坏的附件单独计数，避免影响其余消息展示。
 """
 from fastapi import APIRouter, Query
 
@@ -26,6 +27,7 @@ async def list_conversations(user_id: str = Query(default="default_user")):
 async def get_messages(thread_id: str):
     """获取指定会话的消息列表"""
     messages = await agent_loader.get_display_messages(thread_id)
+    # 先批量查询附件元数据，避免每条消息分别访问数据库。
     artifact_ids = [
         artifact_id
         for message in messages
@@ -36,6 +38,7 @@ async def get_messages(thread_id: str):
     artifacts = await agent_loader.get_artifacts_by_ids(list(dict.fromkeys(artifact_ids)))
     unavailable_count = 0
     serialized_messages = []
+    # 只暴露可用文件的 API 地址，不把本机存储路径返回给前端。
     for message in messages:
         serialized = dict(message)
         attachment_refs = serialized.get("attachments", [])

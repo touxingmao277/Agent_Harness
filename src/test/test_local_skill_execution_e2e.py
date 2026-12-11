@@ -1,4 +1,4 @@
-"""Opt-in acceptance for the deployment-provided Docker Skill runtime."""
+"""部署提供的 Docker Skill 运行时的显式启用验收测试。"""
 
 from __future__ import annotations
 
@@ -237,7 +237,7 @@ class TestLocalSkillDockerE2EContracts(unittest.TestCase):
 
 
 class _AliasedContainers:
-    """Expose the random proxy under the deployment health-check name."""
+    """将随机命名代理映射为部署健康检查使用的固定名称。"""
 
     def __init__(self, delegate, proxy_name: str, owned_names: set[str]) -> None:
         self._delegate = delegate
@@ -258,7 +258,7 @@ class _AliasedContainers:
 
 
 class _AliasedNetwork:
-    """Present the temporary E2E proxy as the fixed deployment peer name."""
+    """将临时端到端代理伪装成部署配置中的固定对端名称。"""
 
     def __init__(self, delegate, proxy_name: str) -> None:
         self._delegate = delegate
@@ -340,7 +340,7 @@ class _RecordingClient:
 
 @unittest.skipUnless(os.getenv("LOCAL_SKILL_DOCKER_E2E") == "true", _E2E_GATE_REASON)
 class TestLocalSkillDockerE2E(unittest.IsolatedAsyncioTestCase):
-    """Exercise real Docker only after an operator explicitly opts in."""
+    """只有操作人员显式启用后才运行真实 Docker 测试。"""
 
     def setUp(self) -> None:
         self._docker = None

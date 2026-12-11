@@ -7,7 +7,7 @@ from typing import Any, Callable, Awaitable
 
 from langchain_core.messages import ToolMessage
 from langgraph.types import Command
-from langchain.agents.middleware import AgentMiddleware, Runtime, ToolCallRequest
+from langchain.agents.middleware import AgentMiddleware, ToolCallRequest
 from ..log_utils import middleware_logger
 
 
@@ -37,7 +37,7 @@ class SandboxCircuitBreakerMiddleware(AgentMiddleware):
         self._failure_threshold = failure_threshold
         self._recovery_timeout = recovery_timeout
         self._failure_count: int = 0
-        self._state: str = "CLOSED"  # CLOSED / OPEN / HALF_OPEN
+        self._state: str = "CLOSED"  # 熔断状态：关闭、打开或半开。
         self._last_failure_time: float = 0
         self.tools = []
 
@@ -79,7 +79,7 @@ class SandboxCircuitBreakerMiddleware(AgentMiddleware):
                     status="error",
                 )
 
-        # CLOSED 或 HALF_OPEN：执行工具
+        # 熔断关闭或半开时，允许执行工具。
         try:
             result = await handler(request)
             # 成功 → 重置

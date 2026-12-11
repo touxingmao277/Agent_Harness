@@ -1,3 +1,5 @@
+"""受控搜索 Skill 的固定测试脚本，只用于运行时夹具验证。"""
+
 import json
 import urllib.request
 

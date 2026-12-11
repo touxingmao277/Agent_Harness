@@ -1,3 +1,5 @@
+/** 历史会话列表测试：验证加载、选择和删除状态。 */
+
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import HistoryList from "../HistoryList";

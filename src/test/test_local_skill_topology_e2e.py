@@ -1,4 +1,4 @@
-"""Explicit-gate acceptance for the persistent Local Skill topology."""
+"""持久化本地 Skill 网络拓扑的显式门控验收测试。"""
 
 from __future__ import annotations
 

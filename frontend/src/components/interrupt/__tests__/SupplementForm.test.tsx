@@ -1,3 +1,5 @@
+/** 订单补充表单测试：验证字段输入、中断恢复和错误提示。 */
+
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import SupplementForm from "../SupplementForm";

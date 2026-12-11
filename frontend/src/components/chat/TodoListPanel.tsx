@@ -1,5 +1,6 @@
 "use client";
 
+/** 展示 Agent 规划产生的待办步骤及其完成状态。 */
 import { TodoItem } from "@/lib/types";
 import { CheckCircle2, Circle, Loader2, XCircle, ListTodo } from "lucide-react";
 

@@ -1,4 +1,4 @@
-"""Load only trusted builtin or explicitly active Skill instructions."""
+"""只加载可信内置 Skill 或已明确激活的 Skill 说明。"""
 
 from pathlib import Path
 import re
@@ -21,11 +21,7 @@ def _read_skill(path: Path, label: str) -> str:
 
 
 def render_active_local_execution_catalog(active_skills: list[SkillRecord]) -> str:
-    """Render only validated execution metadata for active downloaded Skills.
-
-    Package files are untrusted input.  The prompt may describe the fixed
-    server-side tool contract but must never include package prose or paths.
-    """
+    """只为已激活下载包生成经过校验的执行元数据目录。包内说明是非可信输入，提示词中只展示固定服务端工具契约，不包含包内文字或路径。"""
 
     entries: list[str] = []
     for record in active_skills:
@@ -54,7 +50,7 @@ def render_active_local_execution_catalog(active_skills: list[SkillRecord]) -> s
 
 
 def render_active_instruction_catalog(active_skills: list[SkillRecord]) -> str:
-    """Render metadata-only entries for explicitly loadable instruction Skills."""
+    """为明确允许加载的说明型 Skill 生成仅含元数据的目录项。"""
 
     entries: list[str] = []
     for record in active_skills:
@@ -78,11 +74,7 @@ def load_builtin_and_active_skill_prompt(
     *,
     active_skills: list[SkillRecord],
 ) -> str:
-    """Return prompt material from two whitelisted locations only.
-
-    Arbitrary Markdown, staged content, and disabled package files are never
-    traversed or interpreted as system instructions.
-    """
+    """提示词材料只从两个白名单位置加载，任意 Markdown、暂存内容和停用包均不能作为系统指令。"""
 
     sections: list[str] = []
     builtin_root = skills_dir / "builtin"

@@ -1,4 +1,4 @@
-"""Best-effort, bounded audit persistence; never executes business operations."""
+"""尽力且有界地持久化审计事件，不执行任何业务操作。"""
 
 import asyncio
 import logging
@@ -55,7 +55,7 @@ class AuditRepository:
         document = event.model_dump(mode="python")
         document["retention_until"] = event.created_at + timedelta(days=self.retention_days)
         try:
-            # PyMongo adds _id to its argument, including on failed inserts.
+            # PyMongo 会修改传入对象并添加 _id，插入失败时也可能如此。
             await self.collection.insert_one(document.copy())
         except DuplicateKeyError:
             existing = await self.collection.find_one({"audit_id": event.audit_id}, {"_id": 0})
@@ -72,7 +72,7 @@ class AuditRepository:
         cursor = self.collection.find(query, {"_id": 0}).sort("sequence", 1).limit(limit)
         results = []
         async for doc in cursor:
-            # PyMongo defaults to returning timezone-naive UTC BSON dates.
+            # PyMongo 默认返回没有时区标记的 UTC BSON 日期。
             for field in ("created_at", "retention_until"):
                 value = doc.get(field)
                 if isinstance(value, datetime) and value.tzinfo is None:
@@ -91,7 +91,7 @@ class AuditRepository:
         return AuditEvent.model_validate(doc)
 
     async def purge_expired(self, now: datetime, limit: int = 1000) -> int:
-        """Delete only records whose server retention deadline has passed."""
+        """只删除超过服务端保留期限的记录。"""
         if limit < 1 or limit > 10_000:
             raise ValueError("invalid purge limit")
         query = {"retention_until": {"$lte": now}}
@@ -104,7 +104,7 @@ class AuditRepository:
 
 
 class AuditWriter:
-    """Submit from any thread; persist only on the owning asyncio loop."""
+    """允许任意线程提交事件，但只在所属 asyncio 事件循环中持久化。"""
 
     def __init__(self, repository, *, capacity: int = 1000, write_timeout: float = 1.0, require_indexes: bool = False):
         if not 1 <= capacity <= 1000 or not 0 < write_timeout <= 1:

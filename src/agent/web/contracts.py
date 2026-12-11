@@ -1,4 +1,8 @@
-"""Typed contracts shared by Web search, fetch, evidence, and adapters."""
+"""网页能力层共享的数据契约。
+
+Pydantic 模型统一约束搜索请求、来源记录、抓取结果和证据包，
+让不同提供方的响应在进入 Agent 前具有一致的字段和安全边界。
+"""
 
 from datetime import datetime, timezone
 from typing import Literal
@@ -23,7 +27,7 @@ def _validate_http_url(value: str) -> str:
 
 
 class SearchRequest(BaseModel):
-    """A normalized request for a structured search provider."""
+    """发送给结构化搜索提供方的规范化请求。"""
 
     query: str = Field(min_length=1, max_length=500)
     intent: SearchIntent = "general"
@@ -54,7 +58,7 @@ class SearchRequest(BaseModel):
 
 
 class SourceRecord(BaseModel):
-    """A provider-supplied source that can be cited and independently fetched."""
+    """可引用且可独立抓取的来源记录。"""
 
     id: str = Field(min_length=1, max_length=80)
     title: str = Field(min_length=1, max_length=500)
@@ -84,7 +88,7 @@ class SourceRecord(BaseModel):
 
 
 class SearchResponse(BaseModel):
-    """A structured search result; no_results is a successful response state."""
+    """结构化搜索响应；`no_results` 表示请求成功但没有结果。"""
 
     provider: str = Field(min_length=1, max_length=80)
     status: Literal["success", "no_results", "unavailable", "error"]
@@ -103,9 +107,9 @@ class SearchResponse(BaseModel):
 
 
 class FetchResponse(BaseModel):
-    """A bounded response from a fetch provider.
+    """抓取提供方返回的有界正文。
 
-    Content is always treated as external, untrusted data by downstream code.
+    正文始终属于外部不可信数据，下游只能将其作为资料读取。
     """
 
     url: str
@@ -124,7 +128,7 @@ class FetchResponse(BaseModel):
 
 
 class EvidenceBundle(BaseModel):
-    """Search sources and bounded fetches used to support an agent response."""
+    """支持 Agent 回答的来源、抓取结果和限制说明。"""
 
     query: str = Field(min_length=1, max_length=500)
     provider: str = Field(min_length=1, max_length=80)

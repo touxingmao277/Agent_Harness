@@ -1,4 +1,4 @@
-"""Schema-level contracts for MCP, custom and framework tools."""
+"""MCP、自定义和框架工具的 Schema 级契约测试。"""
 import unittest
 import json
 from pathlib import Path

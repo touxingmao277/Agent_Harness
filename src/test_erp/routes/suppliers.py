@@ -1,4 +1,4 @@
-"""Supplier list, search, detail, creation and status routes."""
+"""供应商列表、搜索、详情、创建和状态路由。"""
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query

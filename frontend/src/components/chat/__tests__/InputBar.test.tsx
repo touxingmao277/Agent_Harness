@@ -1,3 +1,5 @@
+/** 输入栏测试：验证发送、排队和取消交互。 */
+
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import InputBar from "../InputBar";

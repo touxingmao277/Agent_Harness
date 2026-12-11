@@ -1,4 +1,4 @@
-"""Execution contracts for server-owned adapter overlays."""
+"""服务端拥有的 Skill 执行适配器覆盖层契约测试。"""
 
 from __future__ import annotations
 
@@ -27,7 +27,7 @@ def _hash_directory(root: Path) -> str:
 
 
 def _write_adapter(root: Path) -> tuple[str, str]:
-    """Create the smallest complete, server-owned adapter directory."""
+    """创建最小且完整的服务端适配器目录。"""
 
     from src.agent.skills.adapters.registry import hash_adapter_tree
 

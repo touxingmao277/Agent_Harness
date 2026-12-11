@@ -1,4 +1,4 @@
-"""Contracts for server-owned local Skill capability profiles."""
+"""服务端拥有的本地 Skill 能力档案契约测试。"""
 
 import unittest
 

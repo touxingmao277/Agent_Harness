@@ -1,4 +1,4 @@
-"""Structured tool results for local Skill lifecycle actions."""
+"""本地 Skill 生命周期工具的结构化结果测试。"""
 
 import io
 import asyncio
@@ -501,7 +501,7 @@ class TestLocalSkillTools(unittest.TestCase):
         mark_registry_changed.assert_called_once_with()
 
     def test_stage_then_activate_uses_loop_isolated_registry_sessions(self):
-        """Lifecycle tool calls must not reuse Motor state across asyncio.run loops."""
+        """生命周期工具不能在不同 asyncio.run 循环间复用 Motor 状态。"""
 
         archive = io.BytesIO()
         with zipfile.ZipFile(archive, "w") as package:
@@ -553,8 +553,7 @@ erp_agent:
         shared_collection = LoopBoundCollection()
 
         def isolated_registry() -> SkillRegistry:
-            # Each new registry collection observes the same persisted
-            # records, just as separate Mongo clients observe one database.
+            # 每个注册表集合都读取相同的持久化记录，模拟多个 Mongo 客户端共享数据库。
             return SkillRegistry(LoopBoundCollection())
 
         response = SimpleNamespace(

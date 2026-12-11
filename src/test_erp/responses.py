@@ -1,4 +1,4 @@
-"""Common JSON response envelope helpers."""
+"""统一 JSON 响应结构辅助函数。"""
 from typing import Any
 
 

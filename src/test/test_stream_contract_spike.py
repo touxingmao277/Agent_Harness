@@ -1,4 +1,4 @@
-"""Contract probes that must stay true before changing the chat stream."""
+"""修改聊天流前必须保持成立的契约探针。"""
 import unittest
 
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
@@ -10,7 +10,7 @@ from src.agent.harness import extract_final_answer
 
 @tool(response_format="content_and_artifact")
 def _chart_probe() -> tuple[str, dict]:
-    """Return a chart result in the same shape planned for generate_chart."""
+    """返回与 generate_chart 计划格式一致的图表结果。"""
     return (
         "Chart generated successfully.",
         {

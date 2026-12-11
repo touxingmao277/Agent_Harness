@@ -1,3 +1,5 @@
+/** 工作详情面板测试：验证任务阶段和工具明细展示。 */
+
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import WorkDetailsPanel from "../WorkDetailsPanel";

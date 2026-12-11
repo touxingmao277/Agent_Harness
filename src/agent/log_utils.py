@@ -1,6 +1,7 @@
-"""
-日志工具模块
-结构化日志配置，按模块分 logger
+"""集中配置结构化日志。
+
+各模块复用预定义的日志器。格式化时压平多行并遮盖常见凭据、URL 和路径，
+降低日志泄露敏感配置或原始异常堆栈的风险。
 """
 import logging
 import json
@@ -13,6 +14,7 @@ class JSONFormatter(logging.Formatter):
     """JSON 格式日志"""
 
     def format(self, record):
+        # 只保留单行有限长度的消息，并在序列化前遮盖敏感信息。
         message = record.getMessage()
         if "Traceback (most recent call last):" in message:
             message = message.split("Traceback (most recent call last):", 1)[0].rstrip()
@@ -41,7 +43,7 @@ def get_logger(name: str) -> logging.Logger:
     return logger
 
 
-# 预定义模块 logger 预定义 5 个模块 logger，各模块按需导入使用
+# 预定义五个模块日志器，调用方按职责选择。
 agent_logger = get_logger("agent")        # Agent 核心逻辑
 mcp_logger = get_logger("mcp")            # MCP 工具相关
 sandbox_logger = get_logger("sandbox")    # 沙箱操作

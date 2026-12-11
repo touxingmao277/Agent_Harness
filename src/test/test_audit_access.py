@@ -1,3 +1,5 @@
+"""诊断与审计本机访问边界测试。"""
+
 import unittest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient

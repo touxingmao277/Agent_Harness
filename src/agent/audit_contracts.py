@@ -1,8 +1,6 @@
-"""Strict, immutable contracts for best-effort Local Skill audit events.
+"""本模块定义尽力记录本地 Skill 审计事件时使用的严格不可变契约。
 
-Only server-supplied structured fields are accepted; free text is never a
-valid summary. An operation belongs to one process, but may span threads.
-"""
+只接受服务端提供的结构化字段，不接受自由文本摘要。一次操作属于一个进程，但可跨线程执行。"""
 
 from datetime import datetime, timedelta, timezone
 from threading import Lock
@@ -47,7 +45,7 @@ _EVENTS = {
 
 
 class OperationContext:
-    """Server-owned correlation ID and thread-safe sequence allocator."""
+    """保存服务端生成的关联标识，并以线程安全方式分配事件序号。"""
 
     def __init__(self, thread_id: str | None, request_id: str | None):
         self._operation_id = str(uuid4())
@@ -144,7 +142,7 @@ _OPTIONAL_ENUM_ADAPTERS = {name: TypeAdapter(annotation) for name, annotation in
 
 
 def build_audit_event(context: OperationContext, event_type: str, status: str, *, fields: dict) -> AuditEvent:
-    """Construct an event without accepting caller-provided IDs or text."""
+    """构造审计事件；事件标识、序号和摘要不接受调用方自定义值。"""
     if event_type not in _EVENTS or status not in {"started", "succeeded", "failed", "unknown"}:
         raise ValueError("unknown audit event or status")
     expected, summary = _EVENTS[event_type]
@@ -153,8 +151,7 @@ def build_audit_event(context: OperationContext, event_type: str, status: str, *
     if not isinstance(fields, dict) or fields.keys() - _INPUT_FIELDS:
         raise ValueError("unapproved audit fields")
     values = dict(fields)
-    # Keep the contract strict. Lifecycle producers may use the filter below
-    # when adapting optional diagnostics from evolving runtime components.
+    # 保持契约严格；生命周期生产方可使用下面的过滤规则适配可选诊断字段。
     values["skill_ref"] = f"{values['skill_id']}@{values['skill_version']}" if values.get("skill_id") and values.get("skill_version") else None
     if "metadata" in values:
         values["metadata"] = AuditMetadata.model_validate(values["metadata"])
@@ -169,7 +166,7 @@ def build_audit_event(context: OperationContext, event_type: str, status: str, *
 
 
 def filter_optional_audit_fields(fields: dict) -> dict:
-    """Drop unknown optional enum values while retaining safe correlation data."""
+    """过滤未知的可选枚举值，同时保留安全的关联字段。"""
     values = dict(fields)
     for name, adapter in _OPTIONAL_ENUM_ADAPTERS.items():
         if name not in values:
@@ -182,7 +179,7 @@ def filter_optional_audit_fields(fields: dict) -> dict:
 
 
 def derive_operation_status(events: list[AuditEvent]) -> tuple[str, str]:
-    """Return execution and cleanup separately; missing completion stays unknown."""
+    """分别计算执行状态和清理状态；缺少完成记录时保留未知状态。"""
     execution, cleanup = "incomplete", "unknown"
     for event in sorted(events, key=lambda item: item.sequence):
         if event.event_type == "run_succeeded":

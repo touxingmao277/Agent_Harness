@@ -1,3 +1,5 @@
+/** SSE 解析器测试：验证跨分块事件和数据还原。 */
+
 import { describe, expect, it } from "vitest";
 import { SSEParser } from "../sse-parser";
 

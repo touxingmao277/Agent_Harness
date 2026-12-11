@@ -1,4 +1,8 @@
-"""Structured provider for the Bocha Web Search API."""
+"""博查网页搜索适配器。
+
+该适配器负责请求博查接口，并将返回的网页条目转换为统一来源记录。
+它只发现来源，不生成最终回答；网络错误、鉴权失败和空结果分别返回状态。
+"""
 
 import asyncio
 from datetime import datetime
@@ -12,7 +16,7 @@ from ..contracts import SearchRequest, SearchResponse, SourceRecord
 
 
 class BochaWebSearchProvider:
-    """Discover public Web sources through Bocha without generating an answer."""
+    """通过博查搜索公开网页，并保留可引用的 URL 和时间字段。"""
 
     name = "bocha_web_search"
     _ENDPOINT = "https://api.bochaai.com/v1/web-search"
@@ -53,6 +57,7 @@ class BochaWebSearchProvider:
             return None
 
     def _source_records(self, entries: list[dict[str, Any]]) -> list[SourceRecord]:
+        """过滤无效条目，以去掉片段标识后的 URL 去重。"""
         sources: list[SourceRecord] = []
         seen_urls: set[str] = set()
         for index, entry in enumerate(entries, start=1):
@@ -90,6 +95,7 @@ class BochaWebSearchProvider:
             return await client.post(self._ENDPOINT, headers=headers, json=json_payload)
 
     async def search(self, request: SearchRequest) -> SearchResponse:
+        """执行搜索；临时网络故障或服务端错误最多重试一次。"""
         if not self._api_key:
             return SearchResponse(
                 provider=self.name,
@@ -103,6 +109,7 @@ class BochaWebSearchProvider:
             "count": min(request.max_results, self._max_results),
             "summary": False,
         }
+        # 认证错误和普通客户端错误不重试，避免重复发送无效请求。
         response: httpx.Response | None = None
         for attempt in range(2):
             try:
@@ -149,6 +156,7 @@ class BochaWebSearchProvider:
             error_code = "authentication_failed" if code in {401, 403} else "provider_error"
             return SearchResponse(provider=self.name, status="unavailable", error_code=error_code)
 
+        # 同时检查 HTTP 状态和业务响应结构，防止错误响应被当成搜索结果。
         entries = self._result_entries(body)
         if entries is None:
             return SearchResponse(provider=self.name, status="error", error_code="invalid_provider_response")

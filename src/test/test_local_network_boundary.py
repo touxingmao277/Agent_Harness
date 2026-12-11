@@ -1,4 +1,4 @@
-"""Local-only listener and browser-origin boundary tests."""
+"""仅本机监听和浏览器来源访问边界测试。"""
 
 import unittest
 from pathlib import Path

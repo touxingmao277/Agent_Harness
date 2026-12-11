@@ -1,4 +1,4 @@
-"""Security policy tests for guarded Web fetches."""
+"""受控网页抓取安全策略测试。"""
 
 import unittest
 

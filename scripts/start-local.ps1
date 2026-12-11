@@ -1,3 +1,4 @@
+# 启动本地测试 ERP、MCP、API 和前端；检查端口并记录本次进程。
 [CmdletBinding()]
 param(
     [switch]$CheckOnly,

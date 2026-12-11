@@ -1,4 +1,4 @@
-"""ASGI contract for the Local Skill chat path without occupying a TCP port."""
+"""不占用 TCP 端口的本地 Skill 聊天 ASGI 契约测试。"""
 
 from __future__ import annotations
 

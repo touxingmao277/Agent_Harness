@@ -1,6 +1,7 @@
-"""
-MCP Server 入口
-FastMCP 实例创建，注册所有 tools，SSE 传输协议
+"""MCP 网关入口。
+
+创建 FastMCP 服务并注册供应商、零件、订单和库存工具；直接运行此模块时，
+通过 SSE 监听配置中的本机地址，供 Agent 调用 ERP 能力。
 """
 import sys
 import os

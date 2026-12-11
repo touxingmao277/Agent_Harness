@@ -1,5 +1,6 @@
 "use client";
 
+/** 消息列表组件，按会话顺序渲染用户、助手和处理中状态。 */
 import { useEffect, useRef, useCallback } from "react";
 import { ChatMessage } from "@/lib/types";
 import MessageBubble from "./MessageBubble";

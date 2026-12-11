@@ -1,3 +1,8 @@
+/**
+ * 前端与后端的 HTTP 入口。
+ * 对话和审批恢复以流式方式读取响应；会话历史使用普通 JSON 请求。
+ * 服务地址支持环境变量配置，便于本地开发和部署时切换。
+ */
 import { Conversation, ChatRequest, ResumeRequest } from "./types";
 
 const BASE_URL =
@@ -23,6 +28,7 @@ export async function streamChat(
   const reader = response.body?.getReader();
   if (!reader) throw new Error("No response body");
 
+  // 持续解码分块响应；流式解码可保留跨分块的多字节字符。
   const decoder = new TextDecoder();
   while (true) {
     const { done, value } = await reader.read();

@@ -1,4 +1,4 @@
-"""Audit storage and writer behavior without external services."""
+"""不依赖外部服务的审计存储和写入器测试。"""
 
 import asyncio
 import unittest

@@ -1,4 +1,4 @@
-"""Tests for controlled SkillHub service invocation."""
+"""受控 SkillHub 服务调用测试。"""
 
 import os
 import unittest

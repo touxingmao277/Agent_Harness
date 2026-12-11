@@ -1,4 +1,4 @@
-"""Agent configuration must refresh after a local Skill is activated."""
+"""本地 Skill 激活后，Agent 配置必须刷新。"""
 
 import unittest
 from unittest.mock import AsyncMock, patch

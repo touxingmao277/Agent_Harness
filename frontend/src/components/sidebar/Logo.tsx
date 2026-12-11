@@ -1,3 +1,4 @@
+/** 工作台品牌标识组件。 */
 "use client";
 
 export default function Logo() {
